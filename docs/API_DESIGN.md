@@ -31,7 +31,7 @@ HTTP/1.1 422 Unprocessable Content
 Content-Type: application/problem+json
 
 {
-  "type": "https://promptos.dev/problems/invalid-path",
+  "type": "urn:promptos:problem:invalid_path",
   "title": "Invalid path",
   "status": 422,
   "code": "invalid_path",
@@ -41,6 +41,8 @@ Content-Type: application/problem+json
   "errors": [{"field": "path", "message": "Path segments may not contain ':'"}]
 }
 ```
+
+`type` is always `urn:promptos:problem:<code>`. It is a stable identifier, not a URL to dereference. Responses never include stack traces, SQL or submitted values: a 5xx error carries a generic `detail` and the `request_id`, and the full error appears only in the server logs.
 
 | Status | `code` examples |
 |---|---|
@@ -123,8 +125,8 @@ Every route is under `/api/v1`. **Auth** column: `—` public · `S` session or 
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| GET | `/health` | — | Liveness: `{"status":"ok","version"}` |
-| GET | `/health/ready` | — | Readiness: database, vault writable, migrations current, worker heartbeat |
+| GET | `/health` | — | Liveness: `{"status":"ok","service","version","environment"}`; never touches the database |
+| GET | `/health/ready` | — | Readiness report (`ready`/`not_ready`, one entry per check): database, extensions, migrations at head, vault writable, configuration, worker heartbeat. 503 when a required check fails |
 | GET | `/auth/status` | — | `{"setup_required": bool, "authenticated": bool}` |
 | POST | `/auth/setup` | — | First run only: create the owner, initialize the vault, and optionally create starter folders and templates. Returns 409 afterwards. |
 

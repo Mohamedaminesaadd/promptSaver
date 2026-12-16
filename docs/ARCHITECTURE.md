@@ -54,6 +54,7 @@ PromptOS is a **modular monolith**:
 |---|---|---|
 | `web` | Caddy 2 | TLS (Let's Encrypt, `tls internal`, or behind Tailscale); serves the built SPA; reverse-proxies `/api/*` to `api` (SSE without buffering) |
 | `api` | Python 3.12, uvicorn | REST and SSE API, synchronous vault operations, AI streaming |
+| `migrate` | Same image, one-shot `alembic upgrade head` | Applies migrations; `api` and `worker` start only after it exits successfully |
 | `worker` | Same image, `python -m app.worker` | Job queue consumer, cron scheduler, change-log consumers (workflow triggers, embeddings), file watcher, PDF/ZIP jobs, retention tasks |
 | `db` | `pgvector/pgvector:pg16` | Index, revisions, app data, jobs |
 | `ollama` *(optional profile `local-ai`)* | `ollama/ollama` | Local LLMs; alternatively the host's Ollama via `host.docker.internal` |
@@ -64,7 +65,7 @@ PromptOS is a **modular monolith**:
 - `exports` is a named volume holding temporary files with a TTL.
 - `caddy_data` holds certificates.
 
-**Users and permissions:** `api` and `worker` run as `${UID}:${GID}` so files in the vault stay owned by the host user.
+**Users and permissions:** `api` and `worker` run as `${PROMPTOS_UID}:${PROMPTOS_GID}` (set by `make env`) so files in the vault stay owned by the host user.
 
 **HTTPS:** PWA installation and service workers need a secure context, so Android must reach the server over HTTPS. Supported options:
 
@@ -74,7 +75,7 @@ PromptOS is a **modular monolith**:
 
 `localhost` works without TLS for desktop development.
 
-**Development mode:** `docker compose up db`, then `uvicorn --reload` on the host and `vite` (port 5173, proxying `/api` → `:8000`). The full stack also runs in Docker.
+**Development mode:** `make dev` starts `db` in Docker (with `docker-compose.dev.yml` publishing it on `127.0.0.1:${POSTGRES_PORT}`), applies migrations, then runs `uvicorn --reload` and `vite` on the host (port `${WEB_DEV_PORT}`, default 5173, proxying `/api` → `127.0.0.1:${API_PORT}`). The full stack also runs in Docker (`make up` / `docker compose up --build`).
 
 ## 4. Repository structure
 
@@ -101,13 +102,17 @@ promptOs/
 │   │   │   ├── types/               # shared types; api.gen.ts generated from OpenAPI
 │   │   │   ├── workers/             # web workers (graph layout, markdown parse)
 │   │   │   └── styles/              # tokens.css, globals.css, prose.css
+│   │   ├── scripts/gen-api.mjs      # OpenAPI → src/types/api.gen.ts (and --check for drift)
 │   │   ├── tests/e2e/               # Playwright
+│   │   ├── Dockerfile               # build SPA → Caddy image (build context: repo root)
 │   │   └── package.json
 │   └── api/
 │       ├── app/                     # see §6.2
 │       ├── alembic/                 # migrations
 │       ├── tests/{unit,integration,fixtures}
+│       ├── scripts/                 # export_openapi.py (used by gen-api)
 │       ├── Dockerfile
+│       ├── requirements.lock        # pip constraints (exact transitive pins)
 │       └── pyproject.toml
 ├── packages/
 │   └── markdown-spec/fixtures/      # shared .md inputs + expected JSON (links, tags, frontmatter, render)
@@ -115,7 +120,7 @@ promptOs/
 ├── infrastructure/
 │   ├── caddy/Caddyfile
 │   ├── postgres/init/               # extensions, text-search configuration
-│   └── scripts/                     # backup.sh, restore.sh, reindex helpers
+│   └── scripts/                     # generate_env.py; later backup.sh, restore.sh, reindex helpers
 ├── docs/
 ├── docker-compose.yml               # production-like stack
 ├── docker-compose.dev.yml           # dev overrides (db only, ports, reload)
@@ -535,7 +540,7 @@ scope (note | notes | collection order | folder tree) → ordered documents
 
 ## 15. Observability
 - structlog JSON logs carrying the request id, user id, route, status and latency. Note content and secrets are never logged.
-- `GET /health` is liveness. `GET /health/ready` checks the database, that the vault is writable, migrations are current, and the worker heartbeat is under 60 s old.
+- `GET /health` is liveness and never touches the database. `GET /health/ready` checks the database, the required extensions and text-search configuration, that migrations are at head, that the vault is writable, the configuration, and that the worker heartbeat is under 60 s old. It returns 503 when a required check fails. Until the job queue exists (Phase 3), the worker check is reported as `not_initialized` and is not required.
 - `worker_heartbeats` and job-queue depth are shown in Settings → System. OpenTelemetry is a later option.
 
 ## 16. Configuration (environment)

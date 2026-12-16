@@ -1,0 +1,53 @@
+# PromptOS web server: serves the built SPA and reverse-proxies /api to FastAPI.
+#
+# SITE_ADDRESS (default ":80") controls TLS:
+#   :80                 plain HTTP (local use, or behind Tailscale/another proxy)
+#   promptos.example.com  automatic HTTPS via Let's Encrypt (publish ports 80 and 443)
+# API_UPSTREAM (default "api:8000") is the FastAPI service.
+{
+	admin off
+}
+
+{$SITE_ADDRESS::80} {
+	# --- API: no compression or buffering, so Server-Sent Events stream immediately ---
+	handle /api/* {
+		reverse_proxy {$API_UPSTREAM:api:8000} {
+			flush_interval -1
+		}
+	}
+
+	# --- Single-page application ---
+	handle {
+		root * /srv
+		encode zstd gzip
+
+		header {
+			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"
+			X-Content-Type-Options "nosniff"
+			X-Frame-Options "DENY"
+			Referrer-Policy "strict-origin-when-cross-origin"
+			Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+			Cross-Origin-Opener-Policy "same-origin"
+			?Cache-Control "no-cache"
+		}
+		# Hashed build assets never change: cache them for a year.
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+
+		# Client-side routes fall back to index.html. A missing /assets/* file is a real 404,
+		# so HTML is never cached as an immutable script or stylesheet.
+		@spa_route {
+			not path /assets/*
+			not file
+		}
+		rewrite @spa_route /index.html
+		file_server
+	}
+
+	# Errors raised by Caddy itself (missing asset, API upstream unreachable) are never cached.
+	handle_errors {
+		header Cache-Control "no-store"
+		respond "{err.status_code} {err.status_text}"
+	}
+
+	header -Server
+}

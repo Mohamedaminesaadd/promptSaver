@@ -1,0 +1,5 @@
+dist
+coverage
+node_modules
+src/types/api.gen.ts
+package-lock.json

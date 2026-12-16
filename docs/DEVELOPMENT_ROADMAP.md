@@ -33,9 +33,9 @@ Development runs in 13 phases, one per prompt (Prompt 0 → Phase 0, and so on).
 - **Deliverables:** `CLAUDE.md`, `docs/PROJECT_SPECIFICATION.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE_SCHEMA.md`, `docs/API_DESIGN.md`, this roadmap.
 - **Done when:** the documents are consistent with each other, decisions are recorded, and open questions are listed.
 
-### Phase 1 — Foundation (Prompt 1)
+### Phase 1 — Foundation (Prompt 1) ✅
 - **Repository:**
-  - `.gitignore` (vault contents, `.env`, build outputs); the git repository already exists (`master`, no commits yet),
+  - `.gitignore` (vault contents, `.env`, build outputs); the existing git repository (branch `main`) and its history are kept,
   - npm workspaces root and Makefile,
   - `.editorconfig` and `.env.example`.
 - **Web:** Vite + React + TypeScript (strict), Tailwind v4, shadcn/ui init, React Router, TanStack Query, ESLint + Prettier, Vitest + Testing Library.
@@ -51,6 +51,14 @@ Development runs in 13 phases, one per prompt (Prompt 0 → Phase 0, and so on).
   - `docker compose up` starts the full stack,
   - the health page shows the database as connected,
   - lint, type-check and tests pass in both apps.
+- **Delivered (2026-12-16):**
+  - `make setup`, `make dev`, `make test`, `make lint`, `make typecheck`, `make migrate`, `make gen-api`, `make gen-api-check`, `make up`, plus `make env`, which generates `.env` with fresh secrets and free ports.
+  - Compose adds a one-shot `migrate` service that `api` and `worker` wait for.
+  - Readiness reports the database, extensions, migrations, vault, configuration and worker (`not_initialized` until Phase 3).
+  - Version holds:
+    - React Router stays on 7 (as decided),
+    - TypeScript stays on 5.9 because typescript-eslint and openapi-typescript do not support TS 6+ yet,
+    - Vite is 8.
 
 ### Phase 2 — Design system and app shell (Prompt 2)
 - Tokens (`styles/tokens.css`) for color, typography, radius, shadow, blur and motion, in light and dark themes; a theme switcher (light, dark, system).

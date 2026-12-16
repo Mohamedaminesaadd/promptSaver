@@ -1,0 +1,114 @@
+# PromptOS production-like stack:  docker compose up --build
+#
+# Services: db (PostgreSQL 16 + pgvector) · migrate (one-shot Alembic) · api (FastAPI)
+#           worker (same image) · web (Caddy: SPA + reverse proxy, published on WEB_PORT)
+# All credentials come from .env (create it with `make env`).
+# Local development overrides live in docker-compose.dev.yml.
+
+name: promptos
+
+x-api-build: &api-build
+  context: ./apps/api
+  dockerfile: Dockerfile
+
+x-api-environment: &api-environment
+  ENVIRONMENT: production
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  LOG_FORMAT: json
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-promptos}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set; run make env}@db:5432/${POSTGRES_DB:-promptos}
+  VAULT_PATH: /vault
+  PROMPTOS_SECRET_KEY: ${PROMPTOS_SECRET_KEY:?PROMPTOS_SECRET_KEY is not set; run make env}
+  PROMPTOS_ENCRYPTION_KEY: ${PROMPTOS_ENCRYPTION_KEY:?PROMPTOS_ENCRYPTION_KEY is not set; run make env}
+  PUBLIC_BASE_URL: ${DOCKER_PUBLIC_BASE_URL:-http://localhost:8080}
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-promptos}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set; run make env}
+      POSTGRES_DB: ${POSTGRES_DB:-promptos}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  migrate:
+    build: *api-build
+    image: promptos-api:local
+    command: ["alembic", "upgrade", "head"]
+    environment: *api-environment
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: *api-build
+    image: promptos-api:local
+    restart: unless-stopped
+    user: "${PROMPTOS_UID:-1000}:${PROMPTOS_GID:-1000}"
+    environment: *api-environment
+    volumes:
+      - ./vault-data:/vault
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3).status == 200 else 1)"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  worker:
+    build: *api-build
+    image: promptos-api:local
+    command: ["python", "-m", "app.worker"]
+    restart: unless-stopped
+    user: "${PROMPTOS_UID:-1000}:${PROMPTOS_GID:-1000}"
+    environment: *api-environment
+    volumes:
+      - ./vault-data:/vault
+    stop_signal: SIGTERM
+    stop_grace_period: 20s
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    image: promptos-web:local
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      API_UPSTREAM: api:8000
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

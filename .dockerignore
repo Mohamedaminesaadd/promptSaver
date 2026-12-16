@@ -1,0 +1,19 @@
+# Build context for apps/web/Dockerfile is the repository root.
+# Keep secrets, user data and local tooling out of images.
+.git
+.env
+.env.*
+!.env.example
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/coverage
+vault-data
+backups
+exports
+docs
+apps/api

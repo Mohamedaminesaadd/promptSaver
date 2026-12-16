@@ -1,0 +1,10 @@
+# Local development overrides. Used by the Makefile:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --wait db
+#
+# In development only PostgreSQL runs in Docker. FastAPI (uvicorn --reload) and Vite run on
+# the host (`make dev`). The database port is published on 127.0.0.1 only.
+
+services:
+  db:
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"

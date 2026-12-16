@@ -4,8 +4,18 @@ PromptOS is a self-hosted, Apple-inspired personal knowledge and AI workspace. I
 
 ## Status
 
-- **Phase 0 (analysis and documentation): done, 2026-12-16.** No application code exists yet.
-- **Next: Phase 1, Foundation** (Prompt 1). See [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
+- **Phase 0 (analysis and documentation): completed, 2026-12-16.**
+- **Phase 1 (foundation): completed, 2026-12-16.** Every acceptance criterion is verified:
+  - monorepo, Makefile, `.env` generation,
+  - FastAPI with health and readiness, Problem Details and structlog,
+  - SQLAlchemy async, Alembic baseline (extensions and the `promptos` text-search configuration),
+  - worker stub with graceful shutdown,
+  - React shell with a live System status page,
+  - typed OpenAPI client with a drift check,
+  - Docker Compose (db, migrate, api, worker, web/Caddy),
+  - tests against real PostgreSQL.
+  There are no product tables or features yet.
+- **Next: Phase 2, Design system and app shell** (Prompt 2). See [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
 - Update this section at the end of every phase.
 
 ## Read before working
@@ -48,33 +58,52 @@ vault-data/*.md  (bind mount; editable by Obsidian too)
 
 **Frontend:** `features/<name>/` exposes its public API only through `index.ts`. `components/ui` holds shadcn primitives, `components/common` app-level parts, `layouts/` the shell, and `pages/` thin route components. Vault data goes through `services/vault/vaultRepository`.
 
-## Planned stack
+## Stack
+
+**Installed so far:**
+
+- **Web:** React, TypeScript, Vite, Tailwind, shadcn/ui, lucide-react, React Router, TanStack Query, Zustand, openapi-typescript and openapi-fetch.
+- **API:** FastAPI, Pydantic and pydantic-settings, SQLAlchemy and asyncpg, Alembic, structlog.
+
+Everything else below is added in the phase that needs it, and not before. Exact versions are in `apps/web/package.json`, `package-lock.json`, `apps/api/pyproject.toml` and `apps/api/requirements.lock`.
 
 - **Web:** React 19 · TypeScript (strict) · Vite · Tailwind v4 · shadcn/ui · lucide-react · React Router 7 · TanStack Query · Zustand · Dexie · CodeMirror 6 · markdown-it + DOMPurify · Recharts · @xyflow/react · Sigma.js + graphology · react-grid-layout · cmdk · sonner · vite-plugin-pwa · openapi-typescript.
 - **API:** Python 3.12 · FastAPI · Pydantic v2 · SQLAlchemy 2 (async) + asyncpg · Alembic · ruamel.yaml · markdown-it-py · nh3 · Pygments · WeasyPrint · watchdog · croniter · argon2-cffi · cryptography · httpx · official `anthropic`, `openai` and `google-genai` SDKs · structlog.
 - **Infrastructure:** Docker Compose (`db`, `api`, `worker`, `web`, optional `ollama`) · Caddy · `pgvector/pgvector:pg16`.
 - **Local toolchain:** Node 24 + npm (no pnpm), Python 3.12 + pip/venv (no uv), Docker with Compose v2, and psql 16 are installed.
+- **Version holds (deliberate):**
+  - React Router stays on **7**; npm `latest` is 8.
+  - TypeScript stays on **~5.9**: typescript-eslint supports only `<6.1` and openapi-typescript needs `^5`.
+  - Vite is 8 (rolldown).
+  - shadcn uses the `radix-nova` style. `cn` comes from the official `cn` package, imported in `src/lib/utils.ts`.
+  - Python dependencies are pinned with `==` in pyproject. Transitive pins go in `requirements.lock` (`make lock-api`).
 
 ## Commands
 
-Defined in Phase 1. Planned:
+Run `make help` for the full list. See README.md for setup and troubleshooting.
 
 ```bash
-make dev          # db in Docker + uvicorn --reload + vite
-make test         # pytest + vitest
-make lint         # ruff + eslint (+ prettier --check)
-make typecheck    # mypy + tsc
-make migrate      # alembic upgrade head
-make gen-api      # regenerate apps/web/src/types/api.gen.ts from OpenAPI
-make e2e          # playwright
-docker compose up --build   # full stack
+make setup          # first run: .env (generated secrets, free ports) + install + migrate
+make env            # create .env only (never overwrites)
+make dev            # db in Docker + migrate + uvicorn --reload + vite
+make test           # pytest (real PostgreSQL, PROMPTOS_REQUIRE_DB=1) + vitest
+make lint           # ruff check/format --check + eslint + prettier --check
+make typecheck      # mypy (strict) + tsc -b
+make migrate        # alembic upgrade head (starts db if needed)
+make migration m="…"  # new Alembic revision (autogenerate)
+make gen-api        # regenerate apps/web/src/types/api.gen.ts from OpenAPI
+make gen-api-check  # fail on OpenAPI drift
+make check          # lint + typecheck + test + gen-api-check
+make up / make down # full Docker stack (= docker compose up --build), http://localhost:${WEB_PORT}
 ```
+
+Planned: `make e2e` (Playwright, Phase 2+) and backup/restore (Phase 12). Ports (`API_PORT`, `WEB_DEV_PORT`, `POSTGRES_PORT`, `WEB_PORT`) come from `.env`. Never assume 8000, 5173 or 5432.
 
 ## Conventions
 
 - **Python:** full type hints (mypy strict on `app/`). Ruff handles lint and format. Async everywhere for I/O. Pydantic schemas in `schemas/`, ORM models in `models/`, never mixed. Raise domain exceptions, which become problem+json in `api/errors.py`.
-- **TypeScript:** strict mode, no `any`. Validate API types against the generated `api.gen.ts`. Use zod for forms. Name components and files in PascalCase, hooks `useX`.
-- **API:** snake_case JSON, ids in URLs and paths in query or body, cursor pagination, RFC 9457 errors, SSE for streams.
+- **TypeScript:** strict mode, no `any`. Validate API types against the generated `api.gen.ts` (aliases in `types/api.ts`). Use the generated client in `services/api` (`apiClient`, `unwrap`, `ApiError`). Use zod for forms. Name components and files in PascalCase, hooks `useX`. The exception is shadcn primitives in `components/ui`, which keep the CLI's kebab-case filenames (`button.tsx`) so `npx shadcn add` can update them.
+- **API:** snake_case JSON, ids in URLs and paths in query or body, cursor pagination, RFC 9457 errors (`type` = `urn:promptos:problem:<code>`; raise `AppError` subclasses), SSE for streams. Route function names become OpenAPI operationIds, so keep them unique (`get_health`). After any schema change, run `make gen-api`.
 - **IDs:** UUIDv7 everywhere, including the frontmatter `id`.
 - **Styling:** tokens in `styles/tokens.css` only. No hard-coded colors or ad-hoc shadows in components. Gradients and glass are reserved for floating surfaces.
 - **Migrations:** one Alembic revision per change. Never edit applied migrations.
