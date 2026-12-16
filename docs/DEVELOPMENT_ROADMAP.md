@@ -60,7 +60,7 @@ Development runs in 13 phases, one per prompt (Prompt 0 → Phase 0, and so on).
     - TypeScript stays on 5.9 because typescript-eslint and openapi-typescript do not support TS 6+ yet,
     - Vite is 8.
 
-### Phase 2 — Design system and app shell (Prompt 2)
+### Phase 2 — Design system and app shell (Prompt 2) ✅
 - Tokens (`styles/tokens.css`) for color, typography, radius, shadow, blur and motion, in light and dark themes; a theme switcher (light, dark, system).
 - Themed shadcn primitives: Button, Card, Dialog, Sheet, DropdownMenu, Popover, Tooltip, Tabs, Input, Select, Switch, Skeleton, Toast (sonner), Command (cmdk).
 - App components: `AppShell`, `Sidebar`, `Rail`, `TopBar`, `BottomNav`, `PageHeader`, `EmptyState`, `StatCard`, `Panel`, `FloatingToolbar`, `KeyboardShortcut`.
@@ -70,6 +70,52 @@ Development runs in 13 phases, one per prompt (Prompt 0 → Phase 0, and so on).
   - Playwright screenshots at 390, 768, 1280 and 1600 px in both themes,
   - axe accessibility check with no serious violations,
   - no duplicated style definitions (everything comes from tokens).
+- **Delivered (2026-12-16):**
+  - **Tokens.** Everything lives in `apps/web/src/styles/tokens.css`, in light (`:root`) and dark (`.dark`) sets:
+    - oklch colors, each with a `-foreground` pair; status sets for destructive, success, warning, info and AI;
+    - type scale (Display, H1–H4, Body large, Body, Body small, Caption, Label, Code);
+    - corners, elevations, backdrop blur, spacing, layout sizes, control heights, durations, easings, focus and layers.
+    - `prefers-reduced-motion` drops every duration to 0.01 ms.
+  - **Tailwind mapping.** `globals.css` maps the tokens in a single `@theme inline` block and resets Tailwind's default color, text, radius, shadow and blur scales, so only token utilities exist.
+    - `cn` comes from `@/lib/utils` (it is configured with those scales). ESLint forbids importing it from anywhere else.
+  - **Enforcement.** `src/styles/tokens.test.ts` fails the build on:
+    - color literals outside `tokens.css`, palette classes, arbitrary colors and default text, shadow and blur sizes;
+    - a dark token without a light counterpart, or a theme mapping to an undefined token;
+    - text contrast below WCAG AA (4.5:1) or focus-ring and primary contrast below 3:1, in both themes.
+  - **Theme.** Light, dark and system, with the `.dark` class on `<html>`:
+    - `public/theme-init.js` applies it before first paint. It is an external script because the CSP is `script-src 'self'`.
+    - The Zustand `theme-store` persists the choice; `startThemeSync` follows OS changes and other tabs.
+  - **Components.**
+    - `components/ui`: Button, Card, Badge, Skeleton, Dialog, Sheet, DropdownMenu, Popover, Tooltip, Tabs, Command, Input, Label, Select, Separator, Switch and Toaster.
+    - `components/common`: PageHeader, EmptyState, ErrorState, PlannedFeature, PageSkeleton, StatCard, Panel, FloatingToolbar, KeyboardShortcut, Breadcrumbs, Logo and ThemeSelector.
+    - `components/layout`: Sidebar, Rail, BottomNav, TopBar, NavigationSheet, AccountMenu and ThemeMenu.
+    - `layouts/AppShell` composes them.
+  - **Routes.** `/`, `/vault`, `/prompts`, `/graph`, `/analytics`, `/assistant`, `/automation`, `/settings` (Appearance, Keyboard and About tabs, synced to `?tab=`), `/system` (the Phase 1 status page, restyled) and a 404.
+    - Pages are lazy-loaded inside the shell.
+    - Each future feature shows a designed empty state naming the phase that delivers it. No data is fabricated.
+  - **Shell by width.**
+
+    | Width | Navigation |
+    |---|---|
+    | < 640 px | Bottom tab bar (Dashboard, Vault, Prompts, Assistant, More → sheet). It is hidden and inert while the virtual keyboard is open. |
+    | 640–1023 px | Icon rail |
+    | ≥ 1024 px | Collapsible sidebar; the state persists |
+
+    Safe-area insets are applied. No width scrolls horizontally.
+  - **Command palette and search.**
+    - The command palette opens with Ctrl/⌘ K and reads from a registry. It holds real navigation, theme and sidebar commands only.
+    - Search opens with `/` and runs against a typed `SearchProvider`. Until Phase 5 provides one, it says that search is not available yet.
+  - **State.** UI state lives in small Zustand stores (`theme`, `layout`, `overlay`, command registry), server state in TanStack Query, and URL state in React Router.
+  - **Tests.**
+    - Vitest: 20 files, 212 tests.
+    - Playwright (`make e2e`, system Chrome): 230 tests at 390, 768, 1280 and 1600 px in both themes, with 120 screenshots. They also cover keyboard flows, first paint without a theme flash, reduced motion and the production CSP.
+    - axe: 104 scans across the routes and overlays (WCAG 2.0/2.1/2.2 A and AA) with 0 violations of any impact.
+    - Artifacts go to `apps/web/test-artifacts/` (git-ignored; documented in its README).
+  - **Known limitations.**
+    - Safe-area insets and the virtual keyboard cannot be emulated in desktop Chrome; unit tests cover them.
+    - The account menu is a placeholder until Phase 3.
+    - Search has no provider until Phase 5.
+    - Full-page screenshots draw fixed bars where the viewport ended.
 
 ### Phase 3 — Vault core and auth (Prompt 3)
 - **Auth:** users, sessions (cookie + CSRF), setup wizard API, login and logout, session list, PATs, rate limiting on login.

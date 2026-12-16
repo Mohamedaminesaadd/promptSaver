@@ -27,12 +27,12 @@ COMPOSE_DEV := $(COMPOSE) -f $(ROOT)/docker-compose.yml -f $(ROOT)/docker-compos
 
 .PHONY: help setup env install install-api install-web lock-api \
         db-up db-down migrate migration dev dev-api dev-web \
-        test test-api test-web lint lint-api lint-web format \
+        test test-api test-web e2e lint lint-api lint-web format \
         typecheck typecheck-api typecheck-web gen-api gen-api-check check build \
         up down logs ps clean env-check deps-check
 
 help: ## Show this help
-	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[1m%-15s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[1m%-15s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 # --- Setup -------------------------------------------------------------------------------
 
@@ -105,6 +105,9 @@ test-api: env-check deps-check db-up ## Backend tests; integration tests use a *
 test-web: deps-check ## Frontend tests (Vitest + Testing Library)
 	cd "$(ROOT)" && npm run test
 
+e2e: deps-check ## Playwright: screenshots, axe and keyboard flows at 390/768/1280/1600 px (apps/web/test-artifacts)
+	cd "$(ROOT)" && npm run e2e
+
 lint: lint-api lint-web ## Lint and format-check everything (ruff, eslint, prettier)
 
 lint-api: deps-check
@@ -153,6 +156,7 @@ ps: ## Show Docker stack status
 
 clean: ## Remove build outputs and tool caches (keeps .venv, node_modules and data)
 	rm -rf "$(WEB_DIR)/dist" "$(WEB_DIR)/coverage" "$(WEB_DIR)/node_modules/.tmp" \
+	  "$(WEB_DIR)/test-results" "$(WEB_DIR)/playwright-report" \
 	  "$(API_DIR)/.pytest_cache" "$(API_DIR)/.mypy_cache" "$(API_DIR)/.ruff_cache" \
 	  "$(API_DIR)/build" "$(API_DIR)"/*.egg-info
 	find "$(API_DIR)" -name __pycache__ -type d -not -path "*/.venv/*" -prune -exec rm -rf {} +

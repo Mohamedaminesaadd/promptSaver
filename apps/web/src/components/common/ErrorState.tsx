@@ -19,23 +19,24 @@ export function ErrorState({ title, error, description, onRetry }: ErrorStatePro
   return (
     <div
       role="alert"
-      className="flex flex-col items-start gap-3 rounded-xl border border-red-600/20 bg-red-600/5 p-5"
+      data-slot="error-state"
+      className="flex flex-col items-start gap-3 rounded-lg border border-destructive/25 bg-destructive-subtle p-5"
     >
-      <div className="flex items-center gap-2 font-medium text-red-700 dark:text-red-400">
+      <div className="flex items-center gap-2 text-h4 text-destructive-subtle-foreground">
         <CircleAlert className="size-5" aria-hidden="true" />
         {title}
       </div>
-      <p className="text-sm text-muted-foreground">{message}</p>
+      <p className="text-body text-foreground">{message}</p>
       {apiError && (
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          <dt>Status</dt>
-          <dd className="font-mono">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-body-sm text-foreground">
+          <dt className="text-destructive-subtle-foreground">Status</dt>
+          <dd className="font-mono text-code">
             {apiError.isNetworkError ? "network error" : apiError.status} · {apiError.code}
           </dd>
           {apiError.requestId && (
             <>
-              <dt>Request ID</dt>
-              <dd className="font-mono break-all">{apiError.requestId}</dd>
+              <dt className="text-destructive-subtle-foreground">Request ID</dt>
+              <dd className="font-mono text-code break-all">{apiError.requestId}</dd>
             </>
           )}
         </dl>

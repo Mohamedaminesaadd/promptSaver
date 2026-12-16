@@ -7,7 +7,14 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default defineConfig([
-  globalIgnores(["dist", "coverage", "src/types/api.gen.ts"]),
+  globalIgnores([
+    "dist",
+    "coverage",
+    "playwright-report",
+    "test-results",
+    "test-artifacts",
+    "src/types/api.gen.ts",
+  ]),
   {
     files: ["**/*.{ts,tsx}"],
     extends: [
@@ -36,6 +43,21 @@ export default defineConfig([
     },
   },
   {
+    // One configured `cn`: the bare package misreads custom utilities such as `text-label`.
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/lib/utils.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            { name: "cn", message: "Import cn from '@/lib/utils' (it knows the theme scales)." },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // shadcn/ui primitives export variant helpers next to components (generated code).
     files: ["src/components/ui/**/*.tsx"],
     rules: { "react-refresh/only-export-components": "off" },
@@ -44,6 +66,11 @@ export default defineConfig([
     files: ["**/*.{js,mjs}"],
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // Classic scripts served as-is to the browser (theme-init.js runs before the bundle).
+    files: ["public/**/*.js"],
+    languageOptions: { globals: globals.browser, sourceType: "script" },
   },
   prettier,
 ]);

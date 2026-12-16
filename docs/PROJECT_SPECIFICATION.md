@@ -379,13 +379,15 @@ A project uses `type: project`, an optional `status`, and links or `items` like 
 
 - **Identity:** original, Apple-inspired, calm. No copied product chrome. Gradients and glass are reserved for a few floating surfaces.
 - **Typography:**
-  - UI font stack: `-apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter Variable", "Segoe UI Variable", Roboto, sans-serif`.
-  - Monospace: `"SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas`.
-  - Inter and JetBrains Mono (OFL licence) are bundled for platforms without SF Pro and for PDFs.
-  - SF Pro itself is not bundled: its licence forbids use outside Apple platforms.
+  - UI font stack: `"Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable", Roboto, sans-serif`.
+  - Monospace: `"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace`.
+  - Inter and JetBrains Mono (OFL licence) are bundled locally (`@fontsource-variable/*`), with no CDN. The PDF export (Phase 7) uses them too.
+  - SF Pro is not bundled: its licence forbids use outside Apple platforms.
+  - *Changed in Phase 2:* the stack used to start with the system fonts. Prompt 2 makes Inter the primary UI font, so text renders the same on every platform and in screenshots. System fonts remain as fallbacks.
+  - Type scale (tokens): Display 40, H1 28, H2 22, H3 18, H4 15, Body large 16, Body 14, Body small 13, Caption 12, Label 13 (medium), Code 13 px.
 - **Color:** a neutral grey canvas with near-white and near-black surfaces, a premium blue primary, a violet accent used only for AI features, and semantic success, warning and error colors. Light and dark themes are both designed (not inverted). Contrast meets WCAG 2.2 AA.
 - **Shape and depth:** radii of 6, 10, 14 and 20 px; a 4 px spacing scale; three subtle shadow levels; hairline borders.
-- **Translucency:** backdrop blur only on floating toolbars, the command palette, popovers and the mobile tab bar, with an opaque fallback.
+- **Translucency:** backdrop blur only on floating toolbars, the command palette, popovers, the mobile tab bar and modal scrims, with an opaque fallback.
 - **Motion:** 120–240 ms ease-out with spring-like entrances. Layout animations are kept to a minimum. `prefers-reduced-motion` is honored.
 - **Responsive breakpoints:**
 
@@ -396,7 +398,9 @@ A project uses `type: project`, an optional `status`, and links or `items` like 
   | 1024 px and up | Desktop: sidebar, three-pane vault |
   | 1440 px and up | Wide: comfortable reading width |
 
-- **Navigation:** Dashboard, Prompt Vault, Collections, Knowledge Graph, AI Assistant, Automation Studio, Analytics, Settings. The mobile tab bar holds Dashboard, Vault, Capture, Assistant and More.
+- **Navigation:** eight sections: Dashboard, Vault, Prompts, Knowledge Graph, Analytics, AI Assistant, Automation Studio and Settings, plus System status under Settings. The mobile tab bar holds Dashboard, Vault, Prompts, Assistant and More.
+  - *Changed in Phase 2 (Prompt 2):* Prompts became its own section instead of "Prompt Vault". Collections live in the Vault explorer (Phase 4) rather than in the main navigation.
+  - The tab bar shows Prompts in the slot planned for Capture until quick capture ships (Phase 5); Capture then takes that slot back.
 - **Icons:** Lucide only, 1.5 px stroke.
 
 ## 8. Non-functional requirements

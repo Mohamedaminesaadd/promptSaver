@@ -83,17 +83,18 @@ PromptOS is a **modular monolith**:
 promptOs/
 ├── apps/
 │   ├── web/                         # React + TypeScript + Vite PWA
-│   │   ├── public/                  # icons, manifest assets, fonts
+│   │   ├── public/                  # favicon, theme-init.js (pre-paint theme), later PWA icons
 │   │   ├── src/
 │   │   │   ├── app/                 # bootstrap: providers, router, query client, error boundary
 │   │   │   ├── components/
-│   │   │   │   ├── ui/              # shadcn/ui primitives (owned, themed)
-│   │   │   │   └── common/          # app-level reusable components (Card, EmptyState, PageHeader…)
+│   │   │   │   ├── ui/              # shadcn/ui primitives (owned, themed): Button, Card, Dialog, Sheet…
+│   │   │   │   ├── common/          # app-level reusable components (EmptyState, PageHeader, StatCard, Panel…)
+│   │   │   │   └── layout/          # shell parts: Sidebar, Rail, TopBar, BottomNav, NavigationSheet, menus
 │   │   │   ├── features/            # one folder per domain; public API via index.ts
 │   │   │   │   ├── auth/  vault/  editor/  prompts/  search/  tags/  collections/
 │   │   │   │   ├── graph/  export/  dashboard/  analytics/  assistant/  automation/
 │   │   │   │   └── sync/  settings/  command-palette/  capture/
-│   │   │   ├── layouts/             # AppShell, Sidebar, TopBar, BottomNav, VaultLayout
+│   │   │   ├── layouts/             # route layouts: AppShell (Phase 2), VaultLayout (Phase 4)
 │   │   │   ├── pages/               # route components (thin; compose features)
 │   │   │   ├── hooks/               # cross-feature hooks (useMediaQuery, useHotkeys…)
 │   │   │   ├── services/            # api client, Dexie db, sync engine, SSE client
@@ -103,7 +104,8 @@ promptOs/
 │   │   │   ├── workers/             # web workers (graph layout, markdown parse)
 │   │   │   └── styles/              # tokens.css, globals.css, prose.css
 │   │   ├── scripts/gen-api.mjs      # OpenAPI → src/types/api.gen.ts (and --check for drift)
-│   │   ├── tests/e2e/               # Playwright
+│   │   ├── tests/e2e/               # Playwright: screenshots, axe, keyboard flows (playwright.config.ts)
+│   │   ├── test-artifacts/          # generated screenshots and axe report (git-ignored; README tracked)
 │   │   ├── Dockerfile               # build SPA → Caddy image (build context: repo root)
 │   │   └── package.json
 │   └── api/
@@ -185,10 +187,50 @@ A thin in-house React wrapper around a CodeMirror 6 `EditorView`, configured wit
 React Flow is reserved for Automation Studio because it renders to the DOM and doesn't scale to thousands of nodes.
 
 ### 5.7 Theming and layout
-- Design tokens are CSS custom properties in `styles/tokens.css`: color, radius, shadow, blur, spacing, motion and typography.
-- Tailwind v4's `@theme` maps the tokens to utility classes. Dark mode uses the `.dark` class (the shadcn convention). The theme can be light, dark or follow the system.
-- `AppShell` composes `Sidebar` (desktop), `Rail` (tablet), `BottomNav` (mobile), `TopBar` and the page outlet.
-- `VaultLayout` is a resizable three-pane layout (explorer, editor, inspector). On mobile it becomes a single pane with sheets.
+
+**Tokens.** Every visual value (color, type scale, radius, shadow, blur, spacing, layout sizes, motion, layers) is a CSS custom property in `styles/tokens.css`, declared once in `:root` (light) and overridden in `.dark`. Colors are oklch. Token names avoid Tailwind's theme namespaces (`--corner-*`, `--elevation-*`, `--backdrop-*`, `--easing-*`, `--type-*`) so the two layers can't collide.
+
+**Tailwind mapping.** `styles/globals.css` maps the tokens in one `@theme inline` block. It first resets Tailwind's default palette, type scale, radii, shadows, blurs and easings (`--color-*: initial` and so on), so only token utilities exist: `bg-red-500` or `text-sm` produce nothing. `src/styles/tokens.test.ts` enforces the rules: no duplicate tokens, `.dark` only overrides known tokens, the mapping holds no literal values, no color literals or default-palette classes in `src/`, and WCAG AA contrast for text and focus pairs in both themes. `cn` (`lib/utils.ts`) is configured with the custom scales; the bare `cn` package would read `text-label` as a color and drop `text-primary`, so ESLint forbids importing it elsewhere.
+
+**Themes.** Light, dark or system, through the `.dark` class on `<html>`.
+
+- `public/theme-init.js` runs synchronously in `<head>`. It is an external file because the CSP forbids inline scripts. It reads `localStorage["promptos-theme"]` and `prefers-color-scheme` and sets the class before first paint, so there is no flash.
+- From then on the Zustand `theme-store` is the only owner. `startThemeSync()` (called once in `main.tsx`) applies the resolved theme and follows OS changes while the preference is "system". It also picks up changes from other tabs (`storage` event) and suspends transitions for the frame in which colors swap.
+
+**Shell.** `layouts/AppShell` composes the chrome from `components/layout`. Prompt 2 asked for this split: `components/layout` holds the reusable shell parts, `layouts/` holds route layouts.
+
+| Width | Navigation | Notes |
+|---|---|---|
+| < 640 px | `BottomNav`: Dashboard, Vault, Prompts, Assistant, More | Fixed above the safe area; `inert` and moved aside while the on-screen keyboard is open; "More" opens `NavigationSheet` from the bottom |
+| 640–1023 px | `Rail` (icons with tooltips) | A button opens `NavigationSheet` from the left, with labels |
+| ≥ 1024 px | `Sidebar` (labels; collapses to icons with tooltips; remembered) | The account row and the toggle live in the sidebar |
+| ≥ 1440 px | Same; content is capped at `--layout-content-max` | |
+
+`TopBar` shows the breadcrumbs, the search field, a page-actions slot (`<TopBarActions>` portals into it), the command palette button, the theme menu and, below 1024 px, the account menu. A skip link, focus moving to `<main>` after navigation and `ScrollRestoration` complete the shell.
+
+**Routes.** These use React Router 7 data routes (`app/routes.tsx`). The shell loads eagerly. Each page is a `lazy` chunk; while it loads for the first time, the shell is already visible and the page area shows `PageSkeleton`. Each route's `handle.crumbs` drives the breadcrumbs and `document.title`. Page errors render inside the shell, and a shell error replaces it.
+
+| Path | Page | Feature arrives in |
+|---|---|---|
+| `/` | Dashboard (getting-started steps, activity empty state) | Phase 8 |
+| `/vault` | Vault | Phases 3 and 4 |
+| `/prompts` | Prompts | Phase 4 |
+| `/graph` | Knowledge Graph | Phase 6 |
+| `/analytics` | Analytics | Phase 8 |
+| `/assistant` | AI Assistant | Phase 9 |
+| `/automation` | Automation Studio | Phase 10 |
+| `/settings` | Settings: Appearance, Keyboard and About tabs (`?tab=`) | Now; more sections per phase |
+| `/system` | System status (live API health and readiness) | Phase 1 |
+| `*` | Not found | |
+
+**UI state stores.** Each kind of UI state has its own store, not one global store: `theme-store`, `layout-store` (persisted: sidebar collapsed), `overlay-store` (one global overlay at a time: command palette, search or navigation sheet) and the command registry.
+
+**Command palette and search.**
+
+- The palette (cmdk, Ctrl/⌘ K) lists commands from a registry (`features/command-palette/registry.ts`). Features register real commands while mounted (`useRegisterCommands`); the shell registers navigation, search, sidebar and theme commands.
+- Search (`/`) renders whatever the `SearchProvider` in `SearchProviderContext` returns, through TanStack Query (debounced, cancellable). Until full-text search ships (Phase 5) the provider is `null` and the dialog says so; it never shows invented results.
+
+`VaultLayout` is a resizable three-pane layout (explorer, editor, inspector). On mobile it becomes a single pane with sheets.
 
 ### 5.8 PWA
 - vite-plugin-pwa runs in `injectManifest` mode with a custom service worker. The worker:

@@ -2,7 +2,7 @@
 
 A self-hosted personal knowledge and AI workspace. It brings together an Obsidian-compatible Markdown vault, a prompt library, an AI assistant, an automation studio, analytics and PDF export, and it installs as a PWA on desktop and Android.
 
-> **Status: Phase 1 (Foundation).** The repository holds the working skeleton: a FastAPI API, a background worker, PostgreSQL 16 with pgvector, the React PWA shell, Docker Compose and Caddy. The only product page so far is a live **System status** page. Product features arrive phase by phase; see [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
+> **Status: Phase 2 (Design system and app shell).** The repository holds the working skeleton: a FastAPI API, a background worker, PostgreSQL 16 with pgvector, Docker Compose and Caddy. The React PWA now has its design system, light and dark themes, and a responsive app shell with navigation for every section, a command palette (Ctrl/⌘ K) and a search UI. The only live data page so far is **System status**. The other sections show what they will contain and the phase that delivers them; see [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
 
 | Document | Contents |
 |---|---|
@@ -115,9 +115,15 @@ Inside Docker, `ENVIRONMENT=production`. Logs are JSON, and the interactive API 
 make test         # everything
 make test-api     # pytest: unit + integration against real PostgreSQL
 make test-web     # Vitest + Testing Library
+make e2e          # Playwright: every route at 390, 768, 1280 and 1600 px, light and dark
 ```
 
 Backend integration tests run against a real PostgreSQL database, never SQLite. The suite creates `<POSTGRES_DB>_test` on the development server and migrates it to head. Set `TEST_DATABASE_URL` to use a different database. `make test-api` sets `PROMPTOS_REQUIRE_DB=1`, so if the database is unreachable the run fails instead of silently skipping the integration tests.
+
+`make e2e` builds the web app, serves it with `vite preview` on port 4173 and runs Playwright with the system Google Chrome; no browser download is needed. Set `PLAYWRIGHT_CHANNEL` to use another browser channel. It does not need the API or the database, because the System status answers are fixed in the test.
+- It saves screenshots to `apps/web/test-artifacts/screenshots/<theme>/<width>/`.
+- It saves the axe accessibility report to `apps/web/test-artifacts/accessibility/summary.md`.
+- [apps/web/test-artifacts/README.md](apps/web/test-artifacts/README.md) explains what each spec checks.
 
 ## Quality gates
 
@@ -173,5 +179,6 @@ docs/              specification, architecture, schema, API design, roadmap
 | Readiness shows **Database: fail** | PostgreSQL is not running or `DATABASE_URL` is wrong. Run `make db-up` and check the port in `.env`. |
 | Readiness shows **Vault directory: fail** | `VAULT_PATH` is missing or not writable by your user (or by `PROMPTOS_UID` in Docker). |
 | **Background worker: Not initialized** | Expected in Phase 1. Worker heartbeats arrive with the job queue in Phase 3. |
+| `make e2e`: `Chromium distribution 'chrome' is not found` | Install Google Chrome, set `PLAYWRIGHT_CHANNEL` to an installed channel, or run `npx playwright install chromium` in `apps/web`. |
 | `password authentication failed` after regenerating `.env` | The `pgdata` volume was initialised with the previous password. Put the old password back, or reset the database with `docker compose down -v`, which **deletes all database data**. |
 | Database recreated when switching between `make dev` and `make up` | Expected. The development override publishes the database port and the full stack does not. Data is kept in the `pgdata` volume. |

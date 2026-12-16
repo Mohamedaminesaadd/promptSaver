@@ -12,7 +12,7 @@ describe("System status page", () => {
 
     renderRoute("/system");
 
-    expect(screen.getByLabelText("Loading API status")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Loading API status")).toBeInTheDocument();
     expect(await screen.findByText("Online")).toBeInTheDocument();
     expect(screen.getByText("0.1.0")).toBeInTheDocument();
     expect(await screen.findByText("Ready")).toBeInTheDocument();

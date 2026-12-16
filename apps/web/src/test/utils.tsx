@@ -1,23 +1,89 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { render, type RenderOptions } from "@testing-library/react";
+import type { ReactElement, ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { vi } from "vitest";
 
+import { AppProviders } from "@/app/AppProviders";
 import { routes } from "@/app/routes";
+import type { SearchProvider } from "@/features/search";
 import type { HealthResponse, ReadinessCheck, ReadinessReport } from "@/types/api";
 
-/** Render the real route table at `path` with a fresh, non-retrying query client. */
-export function renderRoute(path: string) {
-  const queryClient = new QueryClient({
+export function createTestQueryClient() {
+  return new QueryClient({
     defaultOptions: { queries: { retry: false, refetchInterval: false } },
   });
+}
+
+interface ProviderOptions {
+  queryClient?: QueryClient;
+  searchProvider?: SearchProvider | null;
+}
+
+/** Render the real route table at `path`, with the app's providers. */
+export function renderRoute(path: string, options: ProviderOptions = {}) {
+  const queryClient = options.queryClient ?? createTestQueryClient();
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const view = render(
-    <QueryClientProvider client={queryClient}>
+    <AppProviders queryClient={queryClient} searchProvider={options.searchProvider ?? null}>
       <RouterProvider router={router} />
-    </QueryClientProvider>,
+    </AppProviders>,
   );
   return { ...view, router, queryClient };
+}
+
+/** Render a component with the app's providers (no router). */
+export function renderWithProviders(
+  ui: ReactElement,
+  {
+    queryClient = createTestQueryClient(),
+    searchProvider = null,
+    ...options
+  }: ProviderOptions & Omit<RenderOptions, "wrapper"> = {},
+) {
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <AppProviders queryClient={queryClient} searchProvider={searchProvider}>
+      {children}
+    </AppProviders>
+  );
+  return { ...render(ui, { wrapper, ...options }), queryClient };
+}
+
+/**
+ * Replace matchMedia with a controllable fake. `set(query, matches)` flips a query and
+ * notifies its listeners, like the OS changing theme or a window resize.
+ */
+export function mockMatchMedia(initial: Record<string, boolean> = {}) {
+  const state = new Map(Object.entries(initial));
+  const listeners = new Map<string, Set<(event: MediaQueryListEvent) => void>>();
+  const matchMedia = vi.fn((query: string): MediaQueryList => {
+    const list: Omit<MediaQueryList, "addListener" | "removeListener"> = {
+      get matches() {
+        return state.get(query) ?? false;
+      },
+      media: query,
+      onchange: null,
+      addEventListener: (_type: string, listener: EventListenerOrEventListenerObject) => {
+        const set = listeners.get(query) ?? new Set();
+        set.add(listener as (event: MediaQueryListEvent) => void);
+        listeners.set(query, set);
+      },
+      removeEventListener: (_type: string, listener: EventListenerOrEventListenerObject) => {
+        listeners.get(query)?.delete(listener as (event: MediaQueryListEvent) => void);
+      },
+      dispatchEvent: () => false,
+    };
+    return list as MediaQueryList;
+  });
+  vi.stubGlobal("matchMedia", matchMedia);
+  return {
+    set(query: string, matches: boolean) {
+      state.set(query, matches);
+      for (const listener of listeners.get(query) ?? []) {
+        listener({ matches, media: query } as MediaQueryListEvent);
+      }
+    },
+  };
 }
 
 type Handler = (request: Request) => Response | Promise<Response>;

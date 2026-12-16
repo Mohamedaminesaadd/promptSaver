@@ -14,8 +14,14 @@ PromptOS is a self-hosted, Apple-inspired personal knowledge and AI workspace. I
   - typed OpenAPI client with a drift check,
   - Docker Compose (db, migrate, api, worker, web/Caddy),
   - tests against real PostgreSQL.
-  There are no product tables or features yet.
-- **Next: Phase 2, Design system and app shell** (Prompt 2). See [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
+- **Phase 2 (design system and app shell): completed, 2026-12-16.** Every acceptance criterion is verified:
+  - design tokens with a single Tailwind `@theme` mapping, enforced by `src/styles/tokens.test.ts`,
+  - light, dark and system themes with no flash at first paint,
+  - themed shadcn primitives plus the app components,
+  - responsive shell (bottom tab bar, rail, sidebar) with 8 destinations, a 404 page, the command palette and the search UI,
+  - 212 Vitest tests, 230 Playwright tests at 390, 768, 1280 and 1600 px in both themes, and axe with 0 violations.
+  There are still no product tables or features: pages show designed empty states that name the phase that delivers them.
+- **Next: Phase 3, Vault core and auth** (Prompt 3). See [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
 - Update this section at the end of every phase.
 
 ## Read before working
@@ -63,6 +69,8 @@ vault-data/*.md  (bind mount; editable by Obsidian too)
 **Installed so far:**
 
 - **Web:** React, TypeScript, Vite, Tailwind, shadcn/ui, lucide-react, React Router, TanStack Query, Zustand, openapi-typescript and openapi-fetch.
+  - Added in Phase 2: cmdk, sonner, `@fontsource-variable/inter` and `@fontsource-variable/jetbrains-mono`.
+  - Dev only: `@playwright/test` and `@axe-core/playwright`. Playwright uses the system Google Chrome (`channel: "chrome"`), and no browser is downloaded.
 - **API:** FastAPI, Pydantic and pydantic-settings, SQLAlchemy and asyncpg, Alembic, structlog.
 
 Everything else below is added in the phase that needs it, and not before. Exact versions are in `apps/web/package.json`, `package-lock.json`, `apps/api/pyproject.toml` and `apps/api/requirements.lock`.
@@ -94,10 +102,11 @@ make migration m="…"  # new Alembic revision (autogenerate)
 make gen-api        # regenerate apps/web/src/types/api.gen.ts from OpenAPI
 make gen-api-check  # fail on OpenAPI drift
 make check          # lint + typecheck + test + gen-api-check
+make e2e            # Playwright: screenshots + axe + keyboard flows at 390/768/1280/1600 px → apps/web/test-artifacts
 make up / make down # full Docker stack (= docker compose up --build), http://localhost:${WEB_PORT}
 ```
 
-Planned: `make e2e` (Playwright, Phase 2+) and backup/restore (Phase 12). Ports (`API_PORT`, `WEB_DEV_PORT`, `POSTGRES_PORT`, `WEB_PORT`) come from `.env`. Never assume 8000, 5173 or 5432.
+Planned: backup/restore (Phase 12). Ports (`API_PORT`, `WEB_DEV_PORT`, `POSTGRES_PORT`, `WEB_PORT`) come from `.env`. Never assume 8000, 5173 or 5432.
 
 ## Conventions
 
@@ -105,7 +114,20 @@ Planned: `make e2e` (Playwright, Phase 2+) and backup/restore (Phase 12). Ports 
 - **TypeScript:** strict mode, no `any`. Validate API types against the generated `api.gen.ts` (aliases in `types/api.ts`). Use the generated client in `services/api` (`apiClient`, `unwrap`, `ApiError`). Use zod for forms. Name components and files in PascalCase, hooks `useX`. The exception is shadcn primitives in `components/ui`, which keep the CLI's kebab-case filenames (`button.tsx`) so `npx shadcn add` can update them.
 - **API:** snake_case JSON, ids in URLs and paths in query or body, cursor pagination, RFC 9457 errors (`type` = `urn:promptos:problem:<code>`; raise `AppError` subclasses), SSE for streams. Route function names become OpenAPI operationIds, so keep them unique (`get_health`). After any schema change, run `make gen-api`.
 - **IDs:** UUIDv7 everywhere, including the frontmatter `id`.
-- **Styling:** tokens in `styles/tokens.css` only. No hard-coded colors or ad-hoc shadows in components. Gradients and glass are reserved for floating surfaces.
+- **Styling:**
+  - Tokens live in `styles/tokens.css` only and are mapped once in the `@theme inline` block of `styles/globals.css`.
+  - Tailwind's default color, text, shadow, radius and blur scales are reset, so use token utilities only (`bg-surface`, `text-body-sm`, `shadow-floating`, `rounded-lg`…). Hard-coded colors, palette classes and arbitrary colors fail `src/styles/tokens.test.ts`.
+  - Import `cn` from `@/lib/utils` only; ESLint enforces it. Add any new text, shadow, blur or ease token to `THEME_SCALES` there.
+  - Gradients and glass are reserved for floating surfaces.
+  - Icons come from lucide-react; no emoji in the UI.
+- **Frontend layout:**
+  - `components/layout` holds the shell parts (Sidebar, Rail, BottomNav, TopBar…); `layouts/AppShell` composes them.
+  - Navigation destinations are defined once in `app/navigation.ts`.
+  - Commands are registered through `features/command-palette`, and search plugs in a `SearchProvider` (`features/search`).
+  - UI state goes in small Zustand stores under `stores/`, never in one global store.
+- **E2E:**
+  - Specs are in `apps/web/tests/e2e`.
+  - Screenshots and the axe report go to `apps/web/test-artifacts`, which is git-ignored apart from its README.
 - **Migrations:** one Alembic revision per change. Never edit applied migrations.
 - **Markdown syntax changes:** add fixtures in `packages/markdown-spec/fixtures` and make both the Python and TypeScript tests pass.
 
@@ -113,7 +135,7 @@ Planned: `make e2e` (Playwright, Phase 2+) and backup/restore (Phase 12). Ports 
 
 - Every service gets unit tests. Every endpoint gets integration tests (httpx `AsyncClient` against a real PostgreSQL in Docker). Every vault operation is verified **on disk**.
 - Security-relevant code needs negative tests: path traversal, authorization (viewer, other vault), CSRF, upload validation, SSRF, XSS sanitizer corpus.
-- Frontend: Vitest + Testing Library + MSW. Use fake-indexeddb for sync code. Playwright for end-to-end, responsive (390, 768, 1280, 1600 px) and offline scenarios.
+- Frontend: Vitest + Testing Library + MSW. Use fake-indexeddb for sync code. Playwright (`make e2e`) for end-to-end, responsive (390, 768, 1280, 1600 px), theme, accessibility (axe, no serious violations) and offline scenarios.
 - A feature isn't done until it works against the real backend, shows loading, empty and error states, and works at mobile and desktop widths in both themes.
 
 ## Definition of done (per phase)
