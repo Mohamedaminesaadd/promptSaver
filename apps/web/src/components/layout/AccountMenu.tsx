@@ -1,5 +1,7 @@
-import { ChevronsUpDown, CircleUserRound } from "lucide-react";
+import { ChevronsUpDown, CircleUserRound, LogOut } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router";
+import { toast } from "sonner";
 
 import { DESTINATIONS } from "@/app/navigation";
 import { Button } from "@/components/ui/button";
@@ -13,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { describeAuthError, useOptionalSession, useSignOut } from "@/features/auth";
 import { cn } from "@/lib/utils";
 
 import { ThemeRadioItems } from "./ThemeMenu";
@@ -25,11 +28,29 @@ interface AccountMenuProps {
   className?: string;
 }
 
-/**
- * Account area. Sign-in arrives with auth in Phase 3, so the menu states that plainly and
- * offers only actions that work today: settings, system status and theme.
- */
+const ROLE_LABEL = { owner: "Owner", editor: "Editor", viewer: "Viewer" } as const;
+
+/** Account area: who is signed in, to which vault, links, theme and sign-out. */
 export function AccountMenu({ variant = "icon", collapsed = false, className }: AccountMenuProps) {
+  const session = useOptionalSession();
+  const signOut = useSignOut();
+  const [signingOut, setSigningOut] = useState(false);
+  const name = session?.user.display_name ?? "Not signed in";
+  const detail = session
+    ? session.vault
+      ? `${session.vault.name} · ${ROLE_LABEL[session.vault.role]}`
+      : session.user.email
+    : "Local workspace";
+
+  const handleSignOut = () => {
+    setSigningOut(true);
+    signOut().catch((error: unknown) => {
+      setSigningOut(false);
+      const problem = describeAuthError(error);
+      toast.error(problem.title, { description: problem.description });
+    });
+  };
+
   const trigger =
     variant === "row" && !collapsed ? (
       <button
@@ -41,8 +62,8 @@ export function AccountMenu({ variant = "icon", collapsed = false, className }: 
       >
         <CircleUserRound className="size-6 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-label text-foreground">Local workspace</span>
-          <span className="truncate text-caption text-muted-foreground">Not signed in</span>
+          <span className="truncate text-label text-foreground">{name}</span>
+          <span className="truncate text-caption text-muted-foreground">{detail}</span>
         </span>
         <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       </button>
@@ -69,9 +90,16 @@ export function AccountMenu({ variant = "icon", collapsed = false, className }: 
         side={variant === "row" ? "top" : "bottom"}
         align={variant === "row" ? "start" : "end"}
       >
-        <div className="px-2 pt-2 pb-1.5">
-          <p className="text-label text-foreground">Not signed in</p>
-          <p className="text-caption text-muted-foreground">Accounts arrive in Phase 3.</p>
+        <div className="flex flex-col gap-0.5 px-2 pt-2 pb-1.5">
+          <p className="truncate text-label text-foreground">{name}</p>
+          {session && (
+            <p className="truncate text-caption text-muted-foreground">{session.user.email}</p>
+          )}
+          {session?.vault && (
+            <p className="truncate text-caption text-muted-foreground">
+              {session.vault.name} · {ROLE_LABEL[session.vault.role]}
+            </p>
+          )}
         </div>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
@@ -87,6 +115,15 @@ export function AccountMenu({ variant = "icon", collapsed = false, className }: 
         <DropdownMenuSeparator />
         <DropdownMenuLabel>Theme</DropdownMenuLabel>
         <ThemeRadioItems />
+        {session && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={signingOut} onSelect={handleSignOut}>
+              <LogOut aria-hidden="true" />
+              {signingOut ? "Signing out…" : "Sign out"}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

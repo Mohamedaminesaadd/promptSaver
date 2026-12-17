@@ -1,8 +1,15 @@
 """PromptOS background worker entry point:  python -m app.worker
 
-Phase 1 foundation: loads the shared configuration and logging, connects to the
-database and waits for a shutdown signal. The job queue, scheduler and file watcher
-are added in later phases (see docs/DEVELOPMENT_ROADMAP.md).
+Connects to the database (with retries), then runs until SIGTERM/SIGINT:
+
+- a heartbeat in `worker_heartbeats` (readiness reports it),
+- the durable job runner (reindex, trash purge, revision thinning, backups),
+- the scheduler that enqueues periodic maintenance,
+- external-change handling: a startup reconciliation, the filesystem watcher and a
+  periodic rescan of every vault.
+
+Shutdown is graceful: loops stop, a running job gets a grace period and is released
+back to the queue if it does not finish.
 """
 
 from __future__ import annotations
@@ -10,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import signal
 import sys
+from collections.abc import Awaitable
 from typing import Literal
 
 import structlog
@@ -19,6 +27,13 @@ from app import __version__
 from app.core.config import Settings, get_settings
 from app.core.db import Database
 from app.core.logging import configure_logging
+from app.jobs.queue import JobQueue
+from app.jobs.runner import Heartbeat, JobRunner, new_worker_id
+from app.jobs.scheduler import Scheduler, default_schedules
+from app.services.external_changes import ExternalChanges
+from app.services.maintenance_service import MaintenanceService
+from app.services.vault.context import VaultRuntime
+from app.services.vault.service import VaultService
 
 log = structlog.get_logger("promptos.worker")
 
@@ -57,6 +72,59 @@ async def _connect_with_retry(
     return "failed"
 
 
+async def _supervised(name: str, work: Awaitable[None]) -> None:
+    """Run one long-lived loop; a crash is logged instead of killing the worker."""
+    try:
+        await work
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        log.error("worker.task_crashed", task=name, error=type(exc).__name__, exc_info=exc)
+
+
+async def _serve(settings: Settings, database: Database, stop_event: asyncio.Event) -> None:
+    runtime = VaultRuntime(settings, database)
+    queue = JobQueue(database)
+    maintenance = MaintenanceService(runtime)
+    worker_id = new_worker_id()
+    heartbeat = Heartbeat(database, worker_id=worker_id, interval_s=settings.worker_heartbeat_s)
+    heartbeat.info.update(version=__version__, watcher=settings.watcher_enabled)
+    runner = JobRunner(
+        queue,
+        maintenance.handlers(),
+        worker_id=worker_id,
+        poll_s=settings.worker_poll_s,
+        visibility_s=settings.job_visibility_s,
+    )
+    external = ExternalChanges(
+        VaultService(runtime), debounce_s=settings.watcher_debounce_ms / 1000
+    )
+    scheduler = Scheduler(queue, default_schedules(settings))
+
+    loops: dict[str, Awaitable[None]] = {
+        "heartbeat": heartbeat.run(stop_event),
+        "startup_reconcile": external.reconcile_everything("external.startup_reconciled"),
+        "jobs": runner.run(stop_event),
+        "scheduler": scheduler.run(stop_event),
+    }
+    if settings.watcher_enabled:
+        loops["watcher"] = external.watch(stop_event)
+    if settings.rescan_interval_s > 0:
+        loops["rescan"] = external.rescan(stop_event, float(settings.rescan_interval_s))
+    tasks = [
+        asyncio.create_task(_supervised(name, work), name=name) for name, work in loops.items()
+    ]
+    log.info(
+        "worker.started",
+        worker_id=worker_id,
+        tasks=sorted(loops),
+        message="PromptOS worker started. Waiting for SIGTERM/SIGINT.",
+    )
+    await stop_event.wait()
+    log.info("worker.stopping")
+    await asyncio.gather(*tasks, return_exceptions=True)
+
+
 async def run_worker(
     settings: Settings,
     stop_event: asyncio.Event,
@@ -75,16 +143,9 @@ async def run_worker(
             log.error("worker.database_connection_failed", max_attempts=max_attempts)
             return 1
         if outcome == "connected":
-            log.info(
-                "worker.started",
-                message=(
-                    "PromptOS worker started. No background jobs are registered yet: the job "
-                    "queue, scheduler and file watcher arrive in later phases. "
-                    "Waiting for SIGTERM/SIGINT."
-                ),
-            )
-            await stop_event.wait()
-        log.info("worker.stopping")
+            await _serve(settings, database, stop_event)
+        else:
+            log.info("worker.stopping")
         return 0
     finally:
         await database.dispose()

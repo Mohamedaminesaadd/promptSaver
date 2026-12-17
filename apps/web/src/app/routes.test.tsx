@@ -3,7 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { PRIMARY_NAVIGATION, SECONDARY_NAVIGATION } from "@/app/navigation";
-import { healthBody, jsonResponse, mockFetch, readinessBody, renderRoute } from "@/test/utils";
+import {
+  healthBody,
+  jsonResponse,
+  mockFetch,
+  readinessBody,
+  renderRoute,
+  treeBody,
+  vaultInfoBody,
+} from "@/test/utils";
 
 function sidebarNav() {
   const sidebar = screen.getByRole("complementary", { name: "Sidebar" });
@@ -38,13 +46,19 @@ describe("router", () => {
   it.each([...PRIMARY_NAVIGATION, ...SECONDARY_NAVIGATION].filter((d) => d.id !== "system"))(
     "renders the $label page shell at $path",
     async (destination) => {
+      mockFetch({
+        "/api/v1/vault": () => jsonResponse(vaultInfoBody()),
+        "/api/v1/vault/tree": () => jsonResponse(treeBody()),
+      });
       renderRoute(destination.path);
 
       expect(
         await screen.findByRole("heading", { level: 1, name: destination.label }),
       ).toBeInTheDocument();
       expect(document.title).toBe(`${destination.label} · PromptOS`);
-      if (destination.availableInPhase !== undefined && destination.id !== "dashboard") {
+      // The dashboard and the vault (status view since Phase 3) show real content.
+      const placeholder = destination.id !== "dashboard" && destination.id !== "vault";
+      if (destination.availableInPhase !== undefined && placeholder) {
         expect(
           screen.getByText(`Arrives in Phase ${String(destination.availableInPhase)}`),
         ).toBeInTheDocument();

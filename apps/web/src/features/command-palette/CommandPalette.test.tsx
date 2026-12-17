@@ -24,10 +24,11 @@ describe("Command palette", () => {
     const input = within(dialog).getByRole("combobox", { name: "Search commands" });
     expect(input).toHaveFocus();
 
-    expect(within(dialog).getAllByRole("group")).toHaveLength(3);
-    expect(within(dialog).getByText("Go to")).toBeInTheDocument();
-    expect(within(dialog).getByText("General")).toBeInTheDocument();
-    expect(within(dialog).getByText("Appearance")).toBeInTheDocument();
+    expect(within(dialog).getAllByRole("group")).toHaveLength(4);
+    const headings = [...dialog.querySelectorAll("[cmdk-group-heading]")].map((h) => h.textContent);
+    // An editor of the vault gets the new-note command (Phase 4).
+    expect(headings).toEqual(["Go to", "General", "Vault", "Appearance"]);
+    expect(within(dialog).getByRole("option", { name: /New note/ })).toBeInTheDocument();
     expect(within(dialog).getByRole("option", { name: "Knowledge Graph" })).toBeInTheDocument();
   });
 

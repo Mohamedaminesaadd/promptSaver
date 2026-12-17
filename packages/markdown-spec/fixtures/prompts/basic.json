@@ -1,0 +1,108 @@
+{
+  "body": "Explain {{ topic }} to a {{audience}} in about {{words}} words.\nUse the template syntax \\{{literal}} when you show placeholders.\nNot variables: {{1abc}}, {{a-b}}, {{ }}, {single}.\nRepeat the topic: {{topic}}.\n",
+  "frontmatter_variables": [
+    {
+      "name": "topic",
+      "description": "What to explain",
+      "required": true
+    },
+    {
+      "name": "audience",
+      "type": "select",
+      "options": [
+        "beginner",
+        "expert"
+      ],
+      "default": "beginner"
+    },
+    {
+      "name": "words",
+      "type": "number",
+      "default": 150
+    }
+  ],
+  "prompt_text": "Explain {{ topic }} to a {{audience}} in about {{words}} words.\nUse the template syntax \\{{literal}} when you show placeholders.\nNot variables: {{1abc}}, {{a-b}}, {{ }}, {single}.\nRepeat the topic: {{topic}}.\n",
+  "from_block": false,
+  "variables": [
+    {
+      "name": "topic",
+      "type": "text",
+      "default": null,
+      "description": "What to explain",
+      "required": true,
+      "options": []
+    },
+    {
+      "name": "audience",
+      "type": "select",
+      "default": "beginner",
+      "description": null,
+      "required": false,
+      "options": [
+        "beginner",
+        "expert"
+      ]
+    },
+    {
+      "name": "words",
+      "type": "number",
+      "default": "150",
+      "description": null,
+      "required": false,
+      "options": []
+    }
+  ],
+  "warnings": [],
+  "render_cases": [
+    {
+      "values": {},
+      "rendered": "Explain {{ topic }} to a beginner in about 150 words.\nUse the template syntax {{literal}} when you show placeholders.\nNot variables: {{1abc}}, {{a-b}}, {{ }}, {single}.\nRepeat the topic: {{topic}}.\n",
+      "missing": [
+        "topic"
+      ],
+      "invalid": []
+    },
+    {
+      "values": {
+        "topic": "recursion"
+      },
+      "rendered": "Explain recursion to a beginner in about 150 words.\nUse the template syntax {{literal}} when you show placeholders.\nNot variables: {{1abc}}, {{a-b}}, {{ }}, {single}.\nRepeat the topic: recursion.\n",
+      "missing": [],
+      "invalid": []
+    },
+    {
+      "values": {
+        "topic": "recursion",
+        "audience": "expert",
+        "words": "80"
+      },
+      "rendered": "Explain recursion to a expert in about 80 words.\nUse the template syntax {{literal}} when you show placeholders.\nNot variables: {{1abc}}, {{a-b}}, {{ }}, {single}.\nRepeat the topic: recursion.\n",
+      "missing": [],
+      "invalid": []
+    },
+    {
+      "values": {
+        "topic": "",
+        "audience": "guru",
+        "words": "eighty"
+      },
+      "rendered": "Explain {{ topic }} to a {{audience}} in about {{words}} words.\nUse the template syntax {{literal}} when you show placeholders.\nNot variables: {{1abc}}, {{a-b}}, {{ }}, {single}.\nRepeat the topic: {{topic}}.\n",
+      "missing": [
+        "topic"
+      ],
+      "invalid": [
+        "audience",
+        "words"
+      ]
+    },
+    {
+      "values": {
+        "topic": "{{audience}} and $1 \\\\1",
+        "words": " 12.5e1 "
+      },
+      "rendered": "Explain {{audience}} and $1 \\\\1 to a beginner in about  12.5e1  words.\nUse the template syntax {{literal}} when you show placeholders.\nNot variables: {{1abc}}, {{a-b}}, {{ }}, {single}.\nRepeat the topic: {{audience}} and $1 \\\\1.\n",
+      "missing": [],
+      "invalid": []
+    }
+  ]
+}

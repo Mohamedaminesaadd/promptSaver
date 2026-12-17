@@ -1,4 +1,13 @@
-import { expect, MOD, openRoute, ROUTES, routeNamed, screenshotPath, test } from "./support/app";
+import {
+  expect,
+  FRESH_INSTALL,
+  MOD,
+  openRoute,
+  ROUTES,
+  routeNamed,
+  screenshotPath,
+  test,
+} from "./support/app";
 
 const dashboard = routeNamed("dashboard");
 const settings = routeNamed("settings");
@@ -161,4 +170,96 @@ test.describe("layout preferences", () => {
 test("the app runs under the production Content-Security-Policy", async ({ page }) => {
   // The pageProblems fixture fails the test on any CSP violation or console error.
   for (const route of ROUTES) await openRoute(page, route);
+});
+
+test.describe("auth", () => {
+  test.describe("signed out", () => {
+    test.use({ authState: "signed-out" });
+
+    test("sign in, then continue to the page that was asked for", async ({ page }) => {
+      let loginBody: unknown = null;
+      await page.route(
+        (url) => url.pathname === "/api/v1/auth/login",
+        async (route) => {
+          loginBody = route.request().postDataJSON();
+          const { user, vault } = FRESH_INSTALL.me;
+          await route.fulfill({ json: { user, vault, csrf_token: "e2e-csrf-token" } });
+        },
+      );
+
+      await page.goto("/vault");
+      await expect(page).toHaveURL(/\/login\?next=%2Fvault$/);
+      await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+
+      await page.getByLabel("Email").fill(FRESH_INSTALL.me.user.email);
+      await page.getByLabel("Password").fill("correct horse battery staple");
+      await page.getByLabel("Password").press("Enter");
+
+      await expect(page.getByRole("heading", { level: 1, name: "Vault" })).toBeVisible();
+      await expect(page).toHaveURL(/\/vault$/);
+      expect(loginBody).toMatchObject({ email: FRESH_INSTALL.me.user.email });
+      // Nothing about the session is kept in web storage.
+      const stored = await page.evaluate(() =>
+        [window.localStorage, window.sessionStorage]
+          .flatMap((storage) =>
+            Object.keys(storage).map((key) => `${key}=${storage.getItem(key) ?? ""}`),
+          )
+          .join("\n"),
+      );
+      expect(stored).not.toMatch(/csrf|session|token/i);
+    });
+  });
+
+  test("sign out from the account menu", async ({ page, breakpoint }) => {
+    let logoutCsrf: string | null = null;
+    await page.route(
+      (url) => url.pathname === "/api/v1/auth/logout",
+      async (route) => {
+        logoutCsrf = await route.request().headerValue("x-csrf-token");
+        await route.fulfill({ status: 204 });
+      },
+    );
+    await openRoute(page, dashboard);
+    if (breakpoint.navigation === "sidebar") {
+      await page
+        .getByRole("complementary", { name: "Sidebar" })
+        .getByRole("button", { name: new RegExp(FRESH_INSTALL.me.user.display_name) })
+        .click();
+    } else {
+      await page.getByRole("button", { name: "Account" }).click();
+    }
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+
+    await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+    await expect(page).toHaveURL(/\/login/);
+    expect(logoutCsrf).toBe("e2e-csrf-token");
+  });
+
+  test("an expired session returns to the sign-in screen", async ({ page, pageProblems }) => {
+    await page.route(
+      (url) => url.pathname.startsWith("/api/v1/vault"),
+      (route) =>
+        route.fulfill({
+          status: 401,
+          contentType: "application/problem+json",
+          json: {
+            type: "urn:promptos:problem:session_expired",
+            title: "Your session has expired",
+            status: 401,
+            code: "session_expired",
+            detail: "Sign in again.",
+          },
+        }),
+    );
+    await openRoute(page, dashboard);
+    await page.goto("/vault");
+
+    await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+    await expect(page.getByText("Your session ended")).toBeVisible();
+    await expect(page).toHaveURL(/\/login\?next=%2Fvault&reason=expired$/);
+
+    // The browser logs the 401 answers this test sends on purpose.
+    expect(pageProblems.every((problem) => problem.includes("401"))).toBe(true);
+    pageProblems.length = 0;
+  });
 });

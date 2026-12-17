@@ -715,3 +715,11 @@ The procedure is idempotent. Running it twice in a row produces no change.
 - Naming: `YYYYMMDD_HHMM_<slug>.py`. Migrations must run on an empty database and on a database at the previous head (CI checks both).
 - Extensions and the `promptos` text-search configuration live in the first migration, and also in `infrastructure/postgres/init` for fresh containers.
 - Destructive migrations (dropping a column or table) need a release note and must keep backups working.
+
+Applied so far:
+
+| Revision | Phase | Contents |
+|---|---|---|
+| `b8b7bec6549d` | 1 | Extensions (`citext`, `pg_trgm`, `unaccent`, `vector`) and the `promptos` text-search configuration |
+| `434d5a0954a6` | 3 | Identity and access, vault index, history, trash, sync conflicts, audit log, jobs (22 tables) |
+| `7c1e5a2f9d30` | 4 | `prompt_executions` (copy and export usage, §8) and `activity_events` (`note.opened` for the Recent list, §11). App data, not derived from the vault: `reindex` leaves them alone. |

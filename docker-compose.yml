@@ -1,7 +1,9 @@
 # PromptOS production-like stack:  docker compose up --build
 #
 # Services: db (PostgreSQL 16 + pgvector) · migrate (one-shot Alembic) · api (FastAPI)
-#           worker (same image) · web (Caddy: SPA + reverse proxy, published on WEB_PORT)
+#           worker (same image: jobs, scheduler, vault watcher, backups)
+#           web (Caddy: SPA + reverse proxy, published on WEB_PORT)
+# Bind mounts: ./vault-data (the Markdown vault) and ./backups (snapshot archives).
 # All credentials come from .env (create it with `make env`).
 # Local development overrides live in docker-compose.dev.yml.
 
@@ -20,6 +22,11 @@ x-api-environment: &api-environment
   PROMPTOS_SECRET_KEY: ${PROMPTOS_SECRET_KEY:?PROMPTOS_SECRET_KEY is not set; run make env}
   PROMPTOS_ENCRYPTION_KEY: ${PROMPTOS_ENCRYPTION_KEY:?PROMPTOS_ENCRYPTION_KEY is not set; run make env}
   PUBLIC_BASE_URL: ${DOCKER_PUBLIC_BASE_URL:-http://localhost:8080}
+  BACKUP_DIR: /backups
+  BACKUP_KEEP: ${BACKUP_KEEP:-7}
+  BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+  MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-25}
+  TRASH_RETENTION_DAYS: ${TRASH_RETENTION_DAYS:-30}
 
 services:
   db:
@@ -57,6 +64,7 @@ services:
     environment: *api-environment
     volumes:
       - ./vault-data:/vault
+      - ./backups:/backups
     depends_on:
       db:
         condition: service_healthy
@@ -82,6 +90,7 @@ services:
     environment: *api-environment
     volumes:
       - ./vault-data:/vault
+      - ./backups:/backups
     stop_signal: SIGTERM
     stop_grace_period: 20s
     depends_on:

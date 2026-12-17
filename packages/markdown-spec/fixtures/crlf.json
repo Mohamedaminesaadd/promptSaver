@@ -1,0 +1,44 @@
+{
+  "bom": false,
+  "newline": "\r\n",
+  "has_frontmatter": false,
+  "frontmatter_valid": true,
+  "frontmatter": {},
+  "file_id": null,
+  "title": "crlf",
+  "type": "note",
+  "favorite": false,
+  "created": null,
+  "updated": null,
+  "aliases": [],
+  "tags": [],
+  "headings": [
+    {
+      "level": 1,
+      "text": "CRLF note",
+      "anchor": "crlf-note",
+      "line": 1
+    }
+  ],
+  "block_ids": [],
+  "links": [
+    {
+      "kind": "wikilink",
+      "target": "Target",
+      "fragment": null,
+      "display": null,
+      "line": 3,
+      "to_note": true,
+      "exact_path": false
+    }
+  ],
+  "tasks": [
+    {
+      "text": "task",
+      "checked": false,
+      "line": 4
+    }
+  ],
+  "word_count": 7,
+  "excerpt": "Line one with Target. task"
+}

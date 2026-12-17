@@ -20,6 +20,7 @@ from app import __version__
 from app.core.config import Settings
 from app.core.db import Database
 from app.core.migrations import migration_heads
+from app.repositories.job_repository import JobRepository
 from app.repositories.system_repository import SystemRepository
 from app.schemas.health import (
     CheckName,
@@ -33,6 +34,7 @@ log = structlog.get_logger(__name__)
 
 REQUIRED_EXTENSIONS: tuple[str, ...] = ("citext", "pg_trgm", "unaccent", "vector")
 TEXT_SEARCH_CONFIG = "promptos"
+WORKER_STALE_AFTER_S = 60.0
 
 CheckResult = tuple[CheckStatus, str]
 _PASSING: frozenset[CheckStatus] = frozenset({"ok", "warn"})
@@ -82,18 +84,18 @@ class HealthService:
 
         checks.append(await self._run("vault", True, self._check_vault))
         checks.append(await self._run("configuration", True, self._check_configuration))
-        checks.append(
-            ReadinessCheck(
-                name="worker",
-                status="not_initialized",
-                required=False,
-                detail=(
-                    "Worker heartbeats arrive with the job queue (Phase 3); "
-                    "worker liveness is not reported yet."
-                ),
-                duration_ms=0.0,
+        if database.status in _PASSING:
+            checks.append(await self._run("worker", False, self._check_worker))
+        else:
+            checks.append(
+                ReadinessCheck(
+                    name="worker",
+                    status="fail",
+                    required=False,
+                    detail="Skipped: worker heartbeats are stored in the database.",
+                    duration_ms=0.0,
+                )
             )
-        )
 
         ready = all(check.status in _PASSING for check in checks if check.required)
         return ReadinessReport(
@@ -143,6 +145,18 @@ class HealthService:
 
     async def _check_vault(self) -> CheckResult:
         return await asyncio.to_thread(_inspect_vault, self._settings.vault_path)
+
+    async def _check_worker(self) -> CheckResult:
+        async with self._database.sessionmaker() as session:
+            beat = await JobRepository(session).latest_heartbeat()
+        if beat is None:
+            return "fail", "No worker has reported a heartbeat (start it with `make worker`)."
+        age = (datetime.now(UTC) - beat.last_beat_at).total_seconds()
+        if age > WORKER_STALE_AFTER_S:
+            return "fail", (
+                f"The last worker heartbeat is {int(age)}s old; the worker is not running."
+            )
+        return "ok", f"A worker reported a heartbeat {max(int(age), 0)}s ago."
 
     async def _check_configuration(self) -> CheckResult:
         warnings: list[str] = []

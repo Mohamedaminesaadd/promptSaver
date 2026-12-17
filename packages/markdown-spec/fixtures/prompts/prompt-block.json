@@ -1,0 +1,74 @@
+{
+  "body": "# Review code\n\nThis text documents the prompt and mentions {{ignored}}.\n\n```python\nprint(\"{{also_ignored}}\")\n```\n\n```prompt\nYou are a careful reviewer of {{language}} code.\n\n  Review this:\n{{code}}\n```\n\nAfter the block: {{after}}.\n\n```prompt\nA second prompt block is documentation: {{second}}.\n```\n",
+  "frontmatter_variables": [
+    {
+      "name": "language",
+      "type": "select",
+      "options": [
+        "Python",
+        "TypeScript"
+      ]
+    },
+    {
+      "name": "code",
+      "type": "multiline",
+      "required": true
+    }
+  ],
+  "prompt_text": "You are a careful reviewer of {{language}} code.\n\n  Review this:\n{{code}}",
+  "from_block": true,
+  "variables": [
+    {
+      "name": "language",
+      "type": "select",
+      "default": null,
+      "description": null,
+      "required": false,
+      "options": [
+        "Python",
+        "TypeScript"
+      ]
+    },
+    {
+      "name": "code",
+      "type": "multiline",
+      "default": null,
+      "description": null,
+      "required": true,
+      "options": []
+    }
+  ],
+  "warnings": [],
+  "render_cases": [
+    {
+      "values": {},
+      "rendered": "You are a careful reviewer of {{language}} code.\n\n  Review this:\n{{code}}",
+      "missing": [
+        "language",
+        "code"
+      ],
+      "invalid": []
+    },
+    {
+      "values": {
+        "language": "Python",
+        "code": "def f():\n    return 1"
+      },
+      "rendered": "You are a careful reviewer of Python code.\n\n  Review this:\ndef f():\n    return 1",
+      "missing": [],
+      "invalid": []
+    },
+    {
+      "values": {
+        "language": "Rust",
+        "code": "x",
+        "after": "ignored"
+      },
+      "rendered": "You are a careful reviewer of {{language}} code.\n\n  Review this:\nx",
+      "missing": [],
+      "invalid": [
+        "language"
+      ]
+    }
+  ]
+}

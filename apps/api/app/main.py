@@ -17,8 +17,9 @@ from fastapi.routing import APIRoute
 
 from app import __version__
 from app.api import v1
+from app.api.deps import Services
 from app.api.errors import PROBLEM_MEDIA_TYPE, register_exception_handlers
-from app.api.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
+from app.api.middleware import REQUEST_ID_HEADER, BodyLimitMiddleware, RequestContextMiddleware
 from app.core.config import Settings, get_settings
 from app.core.db import Database
 from app.core.logging import configure_logging
@@ -34,6 +35,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
     database = Database(settings, application_name="promptos-api")
     app.state.database = database
+    app.state.services = Services.build(settings, database)
     log.info("api.starting", version=__version__, environment=settings.environment)
     try:
         await database.ping()
@@ -83,6 +85,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_headers=["Content-Type", "X-CSRF-Token", "X-Device-Id", REQUEST_ID_HEADER],
             expose_headers=[REQUEST_ID_HEADER],
         )
+    app.add_middleware(BodyLimitMiddleware, max_upload_bytes=settings.max_upload_bytes)
     # Added last so it is the outermost user middleware: every response gets a request id.
     app.add_middleware(RequestContextMiddleware)
 

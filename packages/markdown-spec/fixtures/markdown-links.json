@@ -1,0 +1,74 @@
+{
+  "bom": false,
+  "newline": "\n",
+  "has_frontmatter": false,
+  "frontmatter_valid": true,
+  "frontmatter": {},
+  "file_id": null,
+  "title": "markdown-links",
+  "type": "note",
+  "favorite": false,
+  "created": null,
+  "updated": null,
+  "aliases": [],
+  "tags": [],
+  "headings": [
+    {
+      "level": 1,
+      "text": "Markdown links",
+      "anchor": "markdown-links",
+      "line": 1
+    }
+  ],
+  "block_ids": [],
+  "links": [
+    {
+      "kind": "markdown",
+      "target": "Notes/Sub/Other.md",
+      "fragment": null,
+      "display": null,
+      "line": 3,
+      "to_note": true,
+      "exact_path": true
+    },
+    {
+      "kind": "markdown",
+      "target": "Notes/Up.md",
+      "fragment": "intro",
+      "display": null,
+      "line": 3,
+      "to_note": true,
+      "exact_path": true
+    },
+    {
+      "kind": "markdown",
+      "target": "Notes/Sub/My Note.md",
+      "fragment": null,
+      "display": null,
+      "line": 4,
+      "to_note": true,
+      "exact_path": true
+    },
+    {
+      "kind": "markdown",
+      "target": "Notes/Sub/My Note.md",
+      "fragment": null,
+      "display": null,
+      "line": 4,
+      "to_note": true,
+      "exact_path": true
+    },
+    {
+      "kind": "markdown",
+      "target": "Notes/Sub/assets/chart.png",
+      "fragment": null,
+      "display": null,
+      "line": 5,
+      "to_note": false,
+      "exact_path": true
+    }
+  ],
+  "tasks": [],
+  "word_count": 29,
+  "excerpt": "A relative link, a parent link and a space link, an encoded one. An image chart. External site and mail are ignored. An anchor is ignored too."
+}

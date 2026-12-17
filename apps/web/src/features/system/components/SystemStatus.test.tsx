@@ -21,7 +21,7 @@ describe("System status page", () => {
     const items = within(list).getAllByRole("listitem");
     expect(items).toHaveLength(6);
     expect(within(list).getByText("Database")).toBeInTheDocument();
-    expect(within(list).getByText("Not initialized")).toBeInTheDocument();
+    expect(within(list).getByText("Background worker")).toBeInTheDocument();
   });
 
   it("explains a failing readiness check", async () => {

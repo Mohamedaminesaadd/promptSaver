@@ -94,7 +94,7 @@ promptOs/
 │   │   │   │   ├── auth/  vault/  editor/  prompts/  search/  tags/  collections/
 │   │   │   │   ├── graph/  export/  dashboard/  analytics/  assistant/  automation/
 │   │   │   │   └── sync/  settings/  command-palette/  capture/
-│   │   │   ├── layouts/             # route layouts: AppShell (Phase 2), VaultLayout (Phase 4)
+│   │   │   ├── layouts/             # route layouts: AppShell (Phase 2); the vault workspace is features/vault
 │   │   │   ├── pages/               # route components (thin; compose features)
 │   │   │   ├── hooks/               # cross-feature hooks (useMediaQuery, useHotkeys…)
 │   │   │   ├── services/            # api client, Dexie db, sync engine, SSE client
@@ -122,12 +122,12 @@ promptOs/
 ├── infrastructure/
 │   ├── caddy/Caddyfile
 │   ├── postgres/init/               # extensions, text-search configuration
-│   └── scripts/                     # generate_env.py; later backup.sh, restore.sh, reindex helpers
+│   └── scripts/                     # generate_env.py, backup.sh, restore.sh
 ├── docs/
 ├── docker-compose.yml               # production-like stack
 ├── docker-compose.dev.yml           # dev overrides (db only, ports, reload)
 ├── .env.example
-├── Makefile                         # dev, test, lint, migrate, gen-api, backup
+├── Makefile                         # dev, worker, test, lint, migrate, gen-api, reindex, backup, restore
 ├── package.json                     # npm workspaces root (apps/web)
 └── CLAUDE.md
 ```
@@ -165,16 +165,23 @@ From Phase 4 on, features access vault data through `services/vault/vaultReposit
 - Obsidian callouts (`> [!note]`),
 - heading anchors.
 
-Code is highlighted with highlight.js, loaded lazily per language. The HTML output is sanitized with DOMPurify using an allowlist: no scripts, event handlers or iframes, and no `javascript:` URLs. `MarkdownView` handles clicks by delegation: wikilinks navigate inside the SPA, and external links open with `rel="noopener noreferrer"`. The renderer also runs in a web worker for very large notes.
+Code is highlighted with highlight.js, loaded lazily per language. The HTML output is sanitized with DOMPurify using an allowlist: no scripts, event handlers, styles, forms, iframes, SVG or MathML, and no `javascript:`, `vbscript:` or `data:` links. External (https) images become a labelled placeholder unless the user allows them (Settings → Editor, `preview.external_images`); code blocks get `tabindex="0"` because they may scroll sideways. `MarkdownView` handles clicks by delegation: wikilinks resolve through `GET /notes/resolve` and navigate inside the SPA, `![[embeds]]` go through an attachment resolver, and external links open with `rel="noopener noreferrer"`. The preview runs the shared fixtures (`src/lib/markdown/renderer.test.ts`) plus an XSS corpus. Rendering in a web worker for very large notes is not built yet.
 
 ### 5.5 Editor
-A thin in-house React wrapper around a CodeMirror 6 `EditorView`, configured with:
+A thin in-house React wrapper (`features/editor/components/MarkdownEditor`) around a CodeMirror 6 `EditorView`, configured with:
 
 - `@codemirror/lang-markdown` with GFM, and `language-data` for code blocks,
-- autocomplete sources for wikilinks (titles, aliases, headings) and tags, read from the local index,
-- formatting keymaps, Ctrl/Cmd+click to follow links, and paste or drop to upload attachments,
-- a word-count state field and an autosave debounce (1 s idle, 5 s maximum),
-- a mobile toolbar above the virtual keyboard (positioned with `visualViewport`).
+- formatting commands (`lib/formatting.ts`) with keymaps and a toolbar, history (undo and redo), optional line numbers and wrapping from the user's preferences,
+- Ctrl/Cmd+click to follow links, and paste or drop to upload attachments (inserted as `![[name]]` where they were dropped),
+- cursor position, word count and reading time in the status bar.
+
+Autocomplete for wikilinks and tags is Phase 5.
+
+**Session and autosave.** `useNoteSession` owns one open note: the server version, the local text, the title rename (a `title` property is patched; otherwise the file is moved) and conflict resolution. `useAutosave` saves 1 s after the last change, at most every 5 s while typing, on blur, before navigation (`useBlocker` flushes first) and on Ctrl/Cmd+S. Every save sends `base_revision`. The states are Saved, Unsaved changes, Saving, Not saved (retried after 5 s) and Conflict. Unsaved text is mirrored to a local draft (`lib/drafts.ts`) so a reload or a crash loses nothing; a draft based on an older revision opens the conflict dialog instead of being applied.
+
+**Conflicts.** A 409 `revision_conflict` stops autosave and keeps the local text in the editor and in the draft. The dialog shows both versions and a line diff (`lib/diff.ts`) and offers: keep mine (saved against the server's revision), use the server version (after confirmation), save mine as a new note (`<name> (conflict YYYY-MM-DD HHmm).md`, without the `id`), or merge by hand in the editor and save. Nothing is replaced without a choice.
+
+**Layout.** `features/vault/components/VaultWorkspace` is the `/vault` route layout (`handle.layout: "workspace"` makes the shell full-bleed): explorer, note and inspector in resizable panels (react-resizable-panels) from 1280 px, explorer and note from 768 px with the inspector in a drawer, and one pane on phones with both in drawers and the formatting toolbar under the text. The inspector is portalled into the slot the layout provides.
 
 ### 5.6 Graph
 - `GET /graph` returns compact node and edge arrays.
@@ -208,13 +215,16 @@ React Flow is reserved for Automation Studio because it renders to the DOM and d
 
 `TopBar` shows the breadcrumbs, the search field, a page-actions slot (`<TopBarActions>` portals into it), the command palette button, the theme menu and, below 1024 px, the account menu. A skip link, focus moving to `<main>` after navigation and `ScrollRestoration` complete the shell.
 
-**Routes.** These use React Router 7 data routes (`app/routes.tsx`). The shell loads eagerly. Each page is a `lazy` chunk; while it loads for the first time, the shell is already visible and the page area shows `PageSkeleton`. Each route's `handle.crumbs` drives the breadcrumbs and `document.title`. Page errors render inside the shell, and a shell error replaces it.
+**Routes.** These use React Router 7 data routes (`app/routes.tsx`). The shell loads eagerly. Each page is a `lazy` chunk; while it loads for the first time, the shell is already visible and the page area shows `PageSkeleton`. Each route's `handle.crumbs` drives the breadcrumbs and `document.title`; `handle.ownTitle` lets a page set the title itself (the note's title), and `handle.layout: "workspace"` gives the page the full height below the TopBar instead of the padded column. Paths to notes and prompts are built in `lib/routes.ts` only. Page errors render inside the shell, and a shell error replaces it.
 
 | Path | Page | Feature arrives in |
 |---|---|---|
 | `/` | Dashboard (getting-started steps, activity empty state) | Phase 8 |
-| `/vault` | Vault | Phases 3 and 4 |
-| `/prompts` | Prompts | Phase 4 |
+| `/vault` | Vault workspace with the vault overview in the note pane | Phases 3 and 4 |
+| `/vault/notes/:noteId` | Note editor in the vault workspace | Phase 4 |
+| `/vault/open?link=&from=` | Resolves a wikilink, then opens the note or attachment (or offers to create it) | Phase 4 |
+| `/prompts` | Prompt library | Phase 4 |
+| `/prompts/:noteId` | Prompt workbench (variables, preview, copy, history) | Phase 4 |
 | `/graph` | Knowledge Graph | Phase 6 |
 | `/analytics` | Analytics | Phase 8 |
 | `/assistant` | AI Assistant | Phase 9 |
@@ -230,7 +240,7 @@ React Flow is reserved for Automation Studio because it renders to the DOM and d
 - The palette (cmdk, Ctrl/⌘ K) lists commands from a registry (`features/command-palette/registry.ts`). Features register real commands while mounted (`useRegisterCommands`); the shell registers navigation, search, sidebar and theme commands.
 - Search (`/`) renders whatever the `SearchProvider` in `SearchProviderContext` returns, through TanStack Query (debounced, cancellable). Until full-text search ships (Phase 5) the provider is `null` and the dialog says so; it never shows invented results.
 
-`VaultLayout` is a resizable three-pane layout (explorer, editor, inspector). On mobile it becomes a single pane with sheets.
+`VaultWorkspace` (`features/vault`) is a resizable three-pane layout (explorer, editor, inspector), two panes on tablets and a single pane with drawers on phones (§5.5).
 
 ### 5.8 PWA
 - vite-plugin-pwa runs in `injectManifest` mode with a custom service worker. The worker:
@@ -253,7 +263,7 @@ Python 3.12:
 - **Vault and scheduling:** watchdog, croniter.
 - **Security:** argon2-cffi, cryptography (AES-GCM).
 - **HTTP and AI:** httpx, plus the official SDKs `anthropic`, `openai` and `google-genai`.
-- **Other:** structlog, filetype (magic-byte sniffing), uuid-utils (UUIDv7).
+- **Other:** structlog. UUIDv7 ids (`app/core/ids.py`) and magic-byte checks (`app/vault/filetypes.py`) are small in-house modules: Python 3.12 has no `uuid7()`, and the signature list is short and stable, so neither needs a dependency.
 - **Tooling:** Ruff (lint and format), mypy (strict on `app/`), pytest + pytest-asyncio.
 
 ### 6.2 Package map
@@ -390,14 +400,19 @@ Creating, renaming or deleting a note, or changing its aliases, re-resolves only
 ### 8.5 External changes and reconciliation
 - **Startup scan:** walk the vault and compare `(size, mtime)`, then the sha256 when needed, against the index. New files are ingested, changed files re-indexed, and missing files tombstoned.
 - **Moves made outside PromptOS:** a vanished path and a new path with the same content hash or the same frontmatter `id` are treated as a *move*, so the note keeps its id and history.
-- **Watcher:** watchdog (inotify) in the worker, debounced by 500 ms, runs the same per-path reconcile. Events produced by PromptOS's own writes are ignored, because the file hash equals the indexed revision.
+- **Watcher:** watchdog (inotify) in the worker, debounced by 500 ms, runs the same per-path reconcile. Events produced by PromptOS's own writes are ignored, because the file hash equals the indexed revision. The worker looks for new vaults every 5 s and reconciles a new vault once its watcher is running, so files written right after setup are not missed.
 - **Fallback:** a periodic scan every 5 minutes (configurable) covers platforms where inotify doesn't propagate, such as Docker Desktop bind mounts on macOS and Windows.
-- **Manual rebuild:** `POST /admin/reindex` rebuilds every derived table from scratch. `version` is recovered from `revisions`.
+- **Manual rebuild:** `POST /admin/reindex` rebuilds every derived table from scratch. `version` is recovered from `revisions`. The same rebuild runs from the command line with `make reindex` (`python -m app.cli reindex`). Notes keep their ids, which come from the frontmatter `id`. Attachments have no id on disk, so they get new ids when the index is rebuilt from an empty database; links to them are by path and are unaffected.
 
 ### 8.6 Trash, revisions and backups
 - **Delete:** moves the file to `.trash/<path>` (with a numeric suffix on collision), inserts `trash_entries` and soft-deletes the index row. Restore reverses this. A purge job removes expired entries.
 - **Revisions:** every accepted change stores the full content. Thinning keeps every revision for 48 h, then hourly for 30 days, then daily. Named revisions are never removed.
-- **Backups:** a `backup.snapshot` job writes a tar.zst of the vault plus `pg_dump` to `BACKUP_DIR` with rotation. Restore is documented in Phase 12.
+- **Backups:** the `backup.snapshot` job (scheduled every `BACKUP_INTERVAL_HOURS`, or `POST /admin/backups`) and `infrastructure/scripts/backup.sh` (`make backup`) write the same archive to `BACKUP_DIR`, keeping the newest `BACKUP_KEEP`. Each archive is `promptos-backup-<UTC time>.tar.gz` (mode 600) and holds:
+  - `manifest.json`: format version, creation time, migration revision, the sha256 of the database dump, and the vault file counts;
+  - `database.dump`: `pg_dump --format=custom`;
+  - `vault/default/…`: the vault files, `.trash/` included.
+
+  `infrastructure/scripts/restore.sh` (`make restore file=…`) first validates the archive: no absolute or `..` member paths, no links or special files, and a database dump that matches the manifest checksum. It asks for confirmation (`--yes` skips it) and stops the `api` and `worker` services if they run. It then recreates the database with `pg_restore` and moves the current vault contents aside to `<vault>.before-restore-<time>` before unpacking. Neither script prints a secret. The restore script restores the default vault only, which is the only vault the app creates today.
 
 ## 9. Search and retrieval
 
@@ -571,7 +586,7 @@ scope (note | notes | collection order | folder tree) → ordered documents
 | API tokens | `pat_…` bearer tokens, hashed, scoped (`vault:read`, `vault:write`, `ai`, `automation`), expiring |
 | Authorization | Vault membership role checked in a dependency; repositories require `vault_id`; viewers are read-only; admin endpoints require the owner |
 | Input | Pydantic schemas with size limits; `VaultPath` for every path; request body limits per route |
-| Markdown/XSS | DOMPurify on the client and nh3 on the server with strict allowlists; strict CSP (`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'`); external images blocked unless the user enables them |
+| Markdown/XSS | DOMPurify on the client and nh3 on the server with strict allowlists; strict CSP (`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'`); external (https) images are allowed by the CSP but stripped by the preview sanitizer unless the user enables them in Settings → Editor |
 | Uploads | Size limit; extension allowlist plus magic-byte check (filetype); sanitized, deduplicated names; served with `Content-Disposition`, `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox`; SVG always served as a download |
 | Rate limiting | Per IP and per user: login and setup are strict; AI, exports and webhooks moderate; general API generous; 429 responses include `Retry-After` |
 | Secrets | `.env` git-ignored and `.env.example` committed; provider keys from env, or entered in the UI and AES-256-GCM-encrypted with `PROMPTOS_ENCRYPTION_KEY`; never returned (only the last 4 characters); redacted from logs and node runs |
@@ -582,7 +597,7 @@ scope (note | notes | collection order | folder tree) → ordered documents
 
 ## 15. Observability
 - structlog JSON logs carrying the request id, user id, route, status and latency. Note content and secrets are never logged.
-- `GET /health` is liveness and never touches the database. `GET /health/ready` checks the database, the required extensions and text-search configuration, that migrations are at head, that the vault is writable, the configuration, and that the worker heartbeat is under 60 s old. It returns 503 when a required check fails. Until the job queue exists (Phase 3), the worker check is reported as `not_initialized` and is not required.
+- `GET /health` is liveness and never touches the database. `GET /health/ready` checks the database, the required extensions and text-search configuration, that migrations are at head, that the vault is writable, the configuration, and that the worker heartbeat is under 60 s old. It returns 503 when a required check fails. The worker check reads the newest row of `worker_heartbeats`: it fails when there is none or it is older than 60 s, but it is not required, so the API stays ready while the worker restarts.
 - `worker_heartbeats` and job-queue depth are shown in Settings → System. OpenTelemetry is a later option.
 
 ## 16. Configuration (environment)

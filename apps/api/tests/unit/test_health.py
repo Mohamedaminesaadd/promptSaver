@@ -55,12 +55,12 @@ async def test_readiness_fails_when_database_is_unreachable(client: AsyncClient)
     # Independent checks still run and report real state.
     assert checks["vault"]["status"] == "ok"
     assert checks["configuration"]["status"] == "ok"
-    # The worker is never reported as running before heartbeats exist.
+    # Worker heartbeats live in the database: without it the worker cannot be reported.
     assert checks["worker"] == {
         "name": "worker",
-        "status": "not_initialized",
+        "status": "fail",
         "required": False,
-        "detail": checks["worker"]["detail"],
+        "detail": "Skipped: worker heartbeats are stored in the database.",
         "duration_ms": 0.0,
     }
     # No connection details leak into the response.
@@ -100,7 +100,13 @@ async def test_lifespan_creates_and_disposes_database(settings_factory: Settings
 def test_openapi_declares_problem_details_for_errors(settings_factory: SettingsFactory) -> None:
     schema = create_app(settings_factory()).openapi()
 
-    assert set(schema["paths"]) == {"/api/v1/health", "/api/v1/health/ready"}
+    assert {"/api/v1/health", "/api/v1/health/ready"} <= set(schema["paths"])
+    operation_ids = [
+        operation["operationId"]
+        for path_item in schema["paths"].values()
+        for operation in path_item.values()
+    ]
+    assert len(operation_ids) == len(set(operation_ids))  # route names are unique
     health = schema["paths"]["/api/v1/health"]["get"]
     assert health["operationId"] == "get_health"
     assert set(health["responses"]["default"]["content"]) == {"application/problem+json"}

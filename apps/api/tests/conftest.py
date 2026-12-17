@@ -150,3 +150,131 @@ async def db_client(
     app = create_app(settings_factory(database_url=SecretStr(database_url)))
     async with app.router.lifespan_context(app), _http_client(app) as http:
         yield http
+
+
+# --- Phase 3: authenticated API clients against a clean database --------------------------
+
+OWNER_EMAIL = "owner@example.test"
+OWNER_PASSWORD = "correct horse battery staple"
+TEST_ORIGIN = "http://testserver"
+
+
+async def truncate_all(url: str) -> None:
+    """Empty every application table (the schema and alembic_version stay)."""
+    from app.models import Base
+
+    tables = ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
+    engine = create_async_engine(url, connect_args={"timeout": 3})
+    try:
+        async with engine.begin() as connection:
+            await connection.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+    finally:
+        await engine.dispose()
+
+
+def fast_auth_settings(**overrides: Any) -> dict[str, Any]:
+    """Cheap Argon2 parameters so tests do not spend seconds hashing."""
+    values: dict[str, Any] = {
+        "argon2_time_cost": 1,
+        "argon2_memory_kib": 1024,
+        "argon2_parallelism": 1,
+    }
+    values.update(overrides)
+    return values
+
+
+class ApiClient:
+    """An httpx client that behaves like the web app: cookies, CSRF header, device id."""
+
+    def __init__(self, http: AsyncClient, app: Any) -> None:
+        self.http = http
+        self.app = app
+        self.csrf: str | None = None
+
+    def _headers(self, method: str, headers: dict[str, str] | None) -> dict[str, str]:
+        merged = {"Origin": TEST_ORIGIN}
+        if self.csrf and method.upper() not in {"GET", "HEAD", "OPTIONS"}:
+            merged["X-CSRF-Token"] = self.csrf
+        merged.update(headers or {})
+        return merged
+
+    async def request(
+        self, method: str, url: str, *, headers: dict[str, str] | None = None, **kwargs: Any
+    ) -> Any:
+        return await self.http.request(
+            method, url, headers=self._headers(method, headers), **kwargs
+        )
+
+    async def get(self, url: str, **kwargs: Any) -> Any:
+        return await self.request("GET", url, **kwargs)
+
+    async def post(self, url: str, **kwargs: Any) -> Any:
+        return await self.request("POST", url, **kwargs)
+
+    async def put(self, url: str, **kwargs: Any) -> Any:
+        return await self.request("PUT", url, **kwargs)
+
+    async def patch(self, url: str, **kwargs: Any) -> Any:
+        return await self.request("PATCH", url, **kwargs)
+
+    async def delete(self, url: str, **kwargs: Any) -> Any:
+        return await self.request("DELETE", url, **kwargs)
+
+    async def setup(self, *, starter_content: bool = False, **extra: Any) -> dict[str, Any]:
+        body = {
+            "email": OWNER_EMAIL,
+            "display_name": "Owner",
+            "password": OWNER_PASSWORD,
+            "starter_content": starter_content,
+            **extra,
+        }
+        response = await self.post("/api/v1/auth/setup", json=body)
+        assert response.status_code == 201, response.text
+        payload: dict[str, Any] = response.json()
+        self.csrf = payload["csrf_token"]
+        return payload
+
+    async def login(self, email: str = OWNER_EMAIL, password: str = OWNER_PASSWORD) -> Any:
+        response = await self.post(
+            "/api/v1/auth/login", json={"email": email, "password": password}
+        )
+        if response.status_code == 200:
+            self.csrf = response.json()["csrf_token"]
+        return response
+
+
+@pytest.fixture
+async def clean_database(database_url: str) -> str:
+    await truncate_all(database_url)
+    return database_url
+
+
+@pytest.fixture
+def api_settings(
+    clean_database: str, settings_factory: SettingsFactory, tmp_path: Path
+) -> SettingsFactory:
+    def factory(**overrides: Any) -> Settings:
+        values = fast_auth_settings(
+            database_url=SecretStr(clean_database),
+            backup_dir=tmp_path / "backups",
+            watcher_enabled=False,
+        )
+        values.update(overrides)
+        return settings_factory(**values)
+
+    return factory
+
+
+@pytest.fixture
+async def api(api_settings: SettingsFactory) -> AsyncIterator[ApiClient]:
+    """API client on a clean database and an empty vault, not yet set up."""
+    app = create_app(api_settings())
+    async with app.router.lifespan_context(app), _http_client(app) as http:
+        yield ApiClient(http, app)
+
+
+@pytest.fixture
+async def owner(api: ApiClient) -> ApiClient:
+    """API client signed in as the owner of a freshly set up, empty vault."""
+    await api.setup()
+    return api

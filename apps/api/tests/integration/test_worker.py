@@ -80,4 +80,6 @@ def test_worker_process_handles_sigterm(database_url: str, vault_dir: Path) -> N
 
     events += [json.loads(line)["event"] for line in remaining.splitlines() if line.strip()]
     assert process.returncode == 0
-    assert events[-3:] == ["worker.signal_received", "worker.stopping", "worker.stopped"]
+    # Background loops may log while they wind down, between "stopping" and "stopped".
+    assert events.index("worker.signal_received") < events.index("worker.stopping")
+    assert events[-1] == "worker.stopped"

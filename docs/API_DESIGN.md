@@ -11,7 +11,7 @@
 | Format | JSON (`application/json`), UTF-8, **snake_case** fields. Timestamps are ISO 8601 UTC (`2026-12-16T10:00:00Z`). IDs are UUID strings. |
 | Paths | Vault-relative, `/`-separated (`Programming/Python/Decorators.md`). The API never accepts or returns absolute filesystem paths. Paths travel in **query strings or bodies, never as URL path segments**. |
 | Resource identity | Notes, attachments and other records are addressed by **id**. Paths are attributes. |
-| Auth (browser) | `__Host-promptos_session` cookie, plus an `X-CSRF-Token` header on `POST`/`PUT`/`PATCH`/`DELETE`. `GET /auth/csrf` returns the token. |
+| Auth (browser) | `__Host-promptos_session` cookie (HttpOnly, Secure, SameSite=Lax), plus an `X-CSRF-Token` header on `POST`/`PUT`/`PATCH`/`DELETE`. `GET /auth/csrf` returns the token. Over plain HTTP in development the cookie is named `promptos_session` and is not Secure, because browsers refuse `__Host-` cookies without Secure. A browser `Origin` on an unsafe request must be the server itself or a configured origin. |
 | Auth (scripts) | `Authorization: Bearer pat_…`. Scopes are enforced and CSRF is not required. |
 | Device | `X-Device-Id: <uuid>` is sent by every client installation. It is used for sync origin, conflict records and session listing. |
 | Tracing | `X-Request-Id` is echoed back, or generated when absent. |
@@ -134,13 +134,14 @@ Every route is under `/api/v1`. **Auth** column: `—` public · `S` session or 
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| POST | `/auth/login` | — | `{email, password, device_name?}` sets the session cookie and returns `{user, csrf_token}`. Strictly rate-limited. |
+| POST | `/auth/login` | — | `{email, password, device_name?}` sets the session cookie and returns `{user, vault, csrf_token}`. Strictly rate-limited (per IP and per account). |
 | POST | `/auth/logout` | S | Revoke the current session |
 | GET | `/auth/me` | S | Current user, role and preferences summary |
 | GET | `/auth/csrf` | S | Current CSRF token |
 | POST | `/auth/password` | S | Change password (requires the current password). Revokes the user's other sessions. |
 | GET | `/auth/sessions` | S | Sessions and devices (current one flagged) |
-| DELETE | `/auth/sessions/{id}` | S | Revoke a session |
+| DELETE | `/auth/sessions/{id}` | S | Revoke a session (revoking the current one also clears its cookie) |
+| POST | `/auth/sessions/revoke-others` | S | Revoke every session of the user except the current one |
 | GET / POST | `/auth/tokens` | S | List / create a personal access token. The plaintext is returned **once**. |
 | DELETE | `/auth/tokens/{id}` | S | Revoke a token |
 | GET / POST | `/users` | O | List / create accounts (when more than one user is enabled) |
@@ -193,8 +194,8 @@ Every route is under `/api/v1`. **Auth** column: `—` public · `S` session or 
 |---|---|---|
 | GET | `/trash?cursor=` | Trashed notes, attachments and folders, with purge dates |
 | POST | `/trash/{id}/restore` | `{new_path?}` restores. 409 if the original path is taken and no `new_path` is given. |
-| DELETE | `/trash/{id}` | Permanent delete. Requires the `X-Confirm: purge` header. Audited. |
-| DELETE | `/trash` | Empty trash. Requires the `X-Confirm: purge` header. Audited. |
+| DELETE | `/trash/{id}` | Permanent delete. Requires the `X-Confirm: purge` header (428 `confirmation_required` without it). Audited. The note's revisions are kept. |
+| DELETE | `/trash` | Empty trash. Requires the `X-Confirm: purge` header (428 without it). Audited. Returns `{purged}`. |
 
 ### 5.7 Attachments
 
@@ -210,7 +211,7 @@ Every route is under `/api/v1`. **Auth** column: `—` public · `S` session or 
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/search?q=&type=&tag=&folder=&in=all\|title\|content&favorite=&created_from=&created_to=&cursor=` | Full-text search. `q` supports `tag:` `path:` `type:` `is:favorite` `"phrase"` `-term`. Returns `{items:[{note: NoteSummary, score, highlights:[{field, snippet}]}], next_cursor}` |
+| GET | `/search?q=&type=&tag=&folder=&in=all\|title\|content&favorite=&created_from=&created_to=&cursor=` | Full-text search. `q` supports `tag:` `path:` `type:` `is:favorite` `"phrase"` `-term`. Returns `{items:[{note: NoteSummary, score, highlights:[{field, snippet, ranges}]}], next_cursor}`. Snippets are plain text; `ranges` are `[start, end)` character offsets of the matches, so clients highlight without parsing HTML. |
 | GET | `/search/suggest?q=&limit=10` | Quick switcher: fuzzy titles, aliases and headings (trigram) |
 | GET | `/tags?prefix=` | Tag tree with counts: `[{name, display, count, children:[…]}]` |
 | GET | `/tags/{name}/notes?cursor=` | Notes with a tag. Nested tags included with `include_children=true`. |
@@ -225,14 +226,17 @@ Every route is under `/api/v1`. **Auth** column: `—` public · `S` session or 
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/prompts?category=&tag=&favorite=&sort=-last_used\|-uses\|title&cursor=` | Prompt summaries with `stats: {uses, executions, copies, last_used_at}` |
-| GET | `/prompts/{id}` | Parsed prompt: `{note, description, category, model, prompt_text, variables:[{name, type, default, description, required, options}]}` |
-| POST | `/prompts/{id}/render` | `{variables}` returns `{rendered, missing:[…]}` (pure, no AI) |
+| GET | `/prompts?q=&category=&tag=&model=&favorite=&sort=-last_used\|-uses\|title\|-updated_at&cursor=&limit=` | Prompt summaries `{note, description, category, model, stats}`; `stats: {uses, copies, exports, executions, last_used_at}` |
+| GET | `/prompts/facets` | Categories, tags and models of the vault's prompts with counts, plus the total (filter menus) |
+| GET | `/prompts/{id}` | Parsed prompt: `{note, description, category, model, prompt_text, from_block, variables:[{name, type, default, description, required, options}], warnings, stats}` |
+| POST | `/prompts/{id}/render` | `{variables}` returns `{rendered, missing, missing_required, invalid, revision}` (pure, no AI) |
 | POST | `/prompts/{id}/execute` | `{variables, provider_id?, model?, conversation_id?}` streams SSE (§9.3). Records `prompt_executions` and `ai_requests`. |
-| POST | `/prompts/{id}/usage` | `{action: "copy" \| "export"}` records usage |
+| POST | `/prompts/{id}/usage` | `{action: "copy" \| "export", revision?, variables?}` records usage in `prompt_executions` and returns the new `stats`. The note file is never written. |
 | GET | `/prompts/{id}/stats?range=` | Usage over time, models used, average tokens |
 
 Create, edit, duplicate, favorite, versions and export reuse the note endpoints (a prompt is a note with `type: prompt`).
+
+Phase 4 implements list, facets, detail, render and usage. `execute` arrives with the AI assistant (Phase 9) and `stats` with analytics (Phase 7). Variable discovery follows spec §6.7: `{{name}}` placeholders, `\{{` escapes, the first ```` ```prompt ```` block when there is one, metadata from the `variables` frontmatter list. The TypeScript port in `apps/web/src/features/prompts/lib/variables.ts` runs the same fixtures (`packages/markdown-spec/fixtures/prompts`).
 
 ### 5.10 Collections
 
@@ -384,13 +388,13 @@ All time series share one shape, and every number comes from stored records:
 |---|---|---|
 | GET | `/events` | **SSE**, long-lived: `vault.changed {seq}`, `sync.conflict {id}`, `workflow.run {id, status}`, `export.done {id}`, `import.done {id}`, `notification {id}`. Heartbeat comment every 25 s. |
 | GET | `/notifications?unread=true` / POST `/notifications/read` | In-app notifications |
-| GET / PATCH | `/settings` | User preferences (theme, editor, shortcuts, AI defaults) |
+| GET / PATCH | `/settings` | User preferences, returned with defaults filled in. Phase 4: `{theme, editor: {line_numbers, default_mode: edit\|split\|preview, wrap_lines}, preview: {external_images}}`; PATCH is a merge (`null` keeps a key unchanged). Shortcuts and AI defaults are added by later phases. |
 | GET / PATCH | `/settings/system` | Owner: limits, automation HTTP policy, registration, external images |
 | GET / PUT | `/settings/model-pricing` | Owner: pricing table used for cost estimates |
-| POST | `/admin/reindex` | Owner. Returns 202 `{job_id}` (full rebuild). |
+| POST | `/admin/reindex` | Owner. Returns 202 `{job_id, status, created}` (full rebuild in the worker). A reindex already queued or running is returned instead of a second one (`created: false`). |
 | GET | `/admin/jobs?status=&kind=` | Owner: queue inspection |
 | GET | `/admin/system` | Owner: worker heartbeats, queue depth, database and vault sizes, versions |
-| POST / GET | `/admin/backups` | Owner: trigger a snapshot / list snapshots |
+| POST / GET | `/admin/backups` | Owner: trigger a snapshot (202, run by the worker) / list snapshots (name, size, date) |
 | GET | `/admin/audit?cursor=` | Owner: audit log |
 
 ## 6. Write semantics for notes
@@ -457,7 +461,8 @@ Every stream starts with `message_start` and ends with exactly one `message_end`
 ```text
 GET  /auth/status            → setup_required? → /setup wizard → POST /auth/setup
 POST /auth/login             → Set-Cookie: __Host-promptos_session=…; HttpOnly; Secure; SameSite=Lax
-                             ← {user, csrf_token}
+                             ← {user, vault, csrf_token}
+page reload                  → GET /auth/me + GET /auth/csrf (the token lives in memory only)
 (all unsafe requests)        → X-CSRF-Token: <token>, cookie sent automatically
 401 session_expired          → client clears memory state, keeps IndexedDB, shows login; outbox resumes after login
 ```
@@ -477,6 +482,8 @@ POST /auth/login             → Set-Cookie: __Host-promptos_session=…; HttpOn
 | `/exports`, `/imports` | 10 per minute per user |
 | `/hooks/*` | 60 per minute per trigger |
 | Everything else | 600 per minute per user |
+
+Since Phase 3 the login and setup limits are enforced with in-process counters. They hold per API process and reset when it restarts, which suits the single-process deployment.
 
 ## 13. Sync protocol
 

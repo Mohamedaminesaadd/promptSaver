@@ -7,6 +7,7 @@ import type { Shortcut } from "@/lib/shortcuts";
 export const COMMAND_GROUPS = [
   { id: "navigation", label: "Go to" },
   { id: "general", label: "General" },
+  { id: "vault", label: "Vault" },
   { id: "appearance", label: "Appearance" },
 ] as const;
 

@@ -56,7 +56,6 @@ export const DESTINATIONS = {
     shortLabel: "Vault",
     description: "Markdown notes, folders and attachments, stored as plain files.",
     icon: FolderOpen,
-    availableInPhase: 4,
   },
   prompts: {
     id: "prompts",
@@ -65,7 +64,6 @@ export const DESTINATIONS = {
     shortLabel: "Prompts",
     description: "A library of reusable prompts with variables, versions and usage history.",
     icon: SquareTerminal,
-    availableInPhase: 4,
   },
   graph: {
     id: "graph",

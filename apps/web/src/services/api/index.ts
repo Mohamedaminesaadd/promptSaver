@@ -1,6 +1,7 @@
 export {
   apiClient,
   createApiClient,
+  expectNoContent,
   rethrowAsNetworkError,
   unwrap,
   type ApiClient,

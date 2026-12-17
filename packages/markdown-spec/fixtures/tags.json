@@ -1,0 +1,74 @@
+{
+  "bom": false,
+  "newline": "\n",
+  "has_frontmatter": true,
+  "frontmatter_valid": true,
+  "frontmatter": {
+    "tags": [
+      "frontmatter-tag",
+      "Shared"
+    ]
+  },
+  "file_id": null,
+  "title": "tags",
+  "type": "note",
+  "favorite": false,
+  "created": null,
+  "updated": null,
+  "aliases": [],
+  "tags": [
+    {
+      "name": "frontmatter-tag",
+      "display": "frontmatter-tag",
+      "source": "frontmatter"
+    },
+    {
+      "name": "shared",
+      "display": "Shared",
+      "source": "frontmatter"
+    },
+    {
+      "name": "heading-tag",
+      "display": "heading-tag",
+      "source": "inline"
+    },
+    {
+      "name": "python",
+      "display": "python",
+      "source": "inline"
+    },
+    {
+      "name": "nested/child",
+      "display": "nested/child",
+      "source": "inline"
+    },
+    {
+      "name": "café",
+      "display": "café",
+      "source": "inline"
+    },
+    {
+      "name": "shared",
+      "display": "shared",
+      "source": "inline"
+    },
+    {
+      "name": "v2",
+      "display": "v2",
+      "source": "inline"
+    }
+  ],
+  "headings": [
+    {
+      "level": 1,
+      "text": "Tags #heading-tag",
+      "anchor": "tags-heading-tag",
+      "line": 4
+    }
+  ],
+  "block_ids": [],
+  "links": [],
+  "tasks": [],
+  "word_count": 40,
+  "excerpt": "Inline #python and #nested/child and #café and #shared. Numbers like #123 are not tags; #v2 is one. A URL https://example.com/#fragment is not a tag. #code is not a tag."
+}

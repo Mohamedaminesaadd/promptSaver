@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import base64
 import binascii
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 
 from pydantic import AnyHttpUrl, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -72,6 +74,39 @@ class Settings(BaseSettings):
 
     readiness_timeout_s: float = Field(default=3.0, gt=0, le=30)
 
+    # --- authentication (ARCHITECTURE.md §14) ---------------------------------------------
+    session_idle_days: int = Field(default=14, ge=1, le=365)
+    session_absolute_days: int = Field(default=90, ge=1, le=365)
+    # None: Secure cookies when PUBLIC_BASE_URL is HTTPS or ENVIRONMENT=production.
+    session_cookie_secure: bool | None = None
+    allow_registration: bool = False
+    # Argon2id cost (RFC 9106 second recommended option by default). Tests lower these.
+    argon2_time_cost: int = Field(default=3, ge=1, le=10)
+    argon2_memory_kib: int = Field(default=65536, ge=1024, le=1048576)
+    argon2_parallelism: int = Field(default=4, ge=1, le=16)
+    login_rate_per_minute: int = Field(default=5, ge=1, le=1000)
+    login_rate_per_hour_per_account: int = Field(default=20, ge=1, le=10000)
+
+    # --- vault ----------------------------------------------------------------------------
+    # Extra vault roots by key (JSON object), for deployments with more than one vault.
+    # The default vault always maps to VAULT_PATH.
+    vault_roots: dict[str, Path] = Field(default_factory=dict)
+    max_upload_mb: int = Field(default=25, ge=1, le=1024)
+    trash_retention_days: int = Field(default=30, ge=1, le=3650)
+    write_ids_to_frontmatter: bool = True
+    rescan_interval_s: int = Field(default=300, ge=0, le=86400)
+    watcher_enabled: bool = True
+    watcher_debounce_ms: int = Field(default=500, ge=50, le=10000)
+
+    # --- backups and worker ---------------------------------------------------------------
+    backup_dir: Path = Path("backups")
+    backup_keep: int = Field(default=7, ge=1, le=365)
+    backup_interval_hours: int = Field(default=24, ge=0, le=8760)
+    pg_dump_path: str = "pg_dump"
+    worker_heartbeat_s: float = Field(default=10.0, gt=0, le=300)
+    worker_poll_s: float = Field(default=1.0, gt=0, le=60)
+    job_visibility_s: int = Field(default=600, ge=10, le=86400)
+
     # --- validators -----------------------------------------------------------------
 
     @field_validator("log_format", mode="before")
@@ -125,13 +160,20 @@ class Settings(BaseSettings):
             )
         return value
 
-    @field_validator("vault_path")
+    @field_validator("vault_path", "backup_dir")
     @classmethod
-    def _resolve_vault_path(cls, value: Path) -> Path:
-        path = value.expanduser()
-        if not path.is_absolute():
-            path = PROJECT_ROOT / path
-        return path.resolve()
+    def _resolve_project_path(cls, value: Path) -> Path:
+        return _absolute_path(value)
+
+    @field_validator("vault_roots")
+    @classmethod
+    def _resolve_vault_roots(cls, value: dict[str, Path]) -> dict[str, Path]:
+        roots: dict[str, Path] = {}
+        for key, path in value.items():
+            if key == DEFAULT_VAULT_KEY or not _VAULT_KEY_PATTERN.fullmatch(key):
+                raise ValueError(f"Invalid vault root key {key!r}")
+            roots[key] = _absolute_path(path)
+        return roots
 
     @field_validator("cors_origins", mode="before")
     @classmethod
@@ -162,6 +204,66 @@ class Settings(BaseSettings):
     def docs_enabled(self) -> bool:
         """Interactive API docs are served outside production only."""
         return self.environment != "production"
+
+    @property
+    def cookie_secure(self) -> bool:
+        if self.session_cookie_secure is not None:
+            return self.session_cookie_secure
+        return self.environment == "production" or self.public_base_url.scheme == "https"
+
+    @property
+    def session_cookie_name(self) -> str:
+        """`__Host-` cookies must be Secure, so plain-HTTP setups use the unprefixed name."""
+        return SECURE_SESSION_COOKIE if self.cookie_secure else INSECURE_SESSION_COOKIE
+
+    @property
+    def public_origin(self) -> str:
+        return url_origin(str(self.public_base_url))
+
+    @property
+    def trusted_origins(self) -> frozenset[str]:
+        """Origins allowed to send cookie-authenticated unsafe requests (besides same-origin)."""
+        return frozenset({self.public_origin, *self.cors_origins})
+
+    @property
+    def max_upload_bytes(self) -> int:
+        return self.max_upload_mb * 1024 * 1024
+
+    def vault_root(self, root_key: str) -> Path:
+        """Directory of a vault. `root_key` is a configuration key, never a path."""
+        if root_key == DEFAULT_VAULT_KEY:
+            return self.vault_path
+        try:
+            return self.vault_roots[root_key]
+        except KeyError:
+            raise KeyError(f"No vault root is configured for {root_key!r}") from None
+
+
+DEFAULT_VAULT_KEY = "default"
+SECURE_SESSION_COOKIE = "__Host-promptos_session"
+INSECURE_SESSION_COOKIE = "promptos_session"
+_VAULT_KEY_PATTERN = re.compile(r"[a-z0-9][a-z0-9_-]{0,62}")
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def _absolute_path(value: Path) -> Path:
+    path = value.expanduser()
+    if not path.is_absolute():
+        path = PROJECT_ROOT / path
+    return path.resolve()
+
+
+def url_origin(url: str) -> str:
+    """`scheme://host[:port]` of a URL, lowercased, default port omitted."""
+    parts = urlsplit(url)
+    scheme = parts.scheme.lower()
+    host = (parts.hostname or "").lower()
+    if ":" in host:  # IPv6 literal
+        host = f"[{host}]"
+    port = parts.port
+    if port is None or port == _DEFAULT_PORTS.get(scheme):
+        return f"{scheme}://{host}"
+    return f"{scheme}://{host}:{port}"
 
 
 @lru_cache

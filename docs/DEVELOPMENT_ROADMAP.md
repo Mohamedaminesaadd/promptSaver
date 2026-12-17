@@ -117,7 +117,7 @@ Development runs in 13 phases, one per prompt (Prompt 0 → Phase 0, and so on).
     - Search has no provider until Phase 5.
     - Full-page screenshots draw fixed bars where the viewport ended.
 
-### Phase 3 — Vault core and auth (Prompt 3)
+### Phase 3 — Vault core and auth (Prompt 3) ✅
 - **Auth:** users, sessions (cookie + CSRF), setup wizard API, login and logout, session list, PATs, rate limiting on login.
 - **Vault core:** `VaultPath`, `VaultStorage` (atomic writes, symlink guard), `markdown/` indexer (ruamel round-trip, links, tags, chunks).
 - **Index and history:**
@@ -143,8 +143,62 @@ Development runs in 13 phases, one per prompt (Prompt 0 → Phase 0, and so on).
   - a file created with the API is readable as plain Markdown on disk,
   - a file edited in a text editor shows up updated in the API within 2 s,
   - dropping the index and reindexing restores identical results.
+- **Delivered (2026-12-16):**
+  - **Migration** `434d5a0954a6` (`vault_core_and_auth`) adds 22 tables:
+    - accounts: `users`, `sessions`, `api_tokens`, `user_settings`, `vaults`, `vault_members`;
+    - index: `folders`, `notes`, `note_aliases`, `tags`, `note_tags`, `links`, `note_chunks`, `attachments`;
+    - history: `revisions`, `trash_entries`, `change_log`, `consumer_offsets`, `sync_conflicts`, `audit_log`;
+    - jobs: `jobs`, `worker_heartbeats`.
 
-### Phase 4 — Editor and prompt management (Prompt 4)
+    The models match the migration exactly (`test_schema_drift`).
+  - **Auth.**
+    - First-run setup creates the owner, the default vault, the membership, the settings, and optionally starter folders and templates. There is no public registration.
+    - Passwords: Argon2id, 12 characters minimum.
+    - Sessions: opaque tokens stored as hashes, HttpOnly SameSite=Lax cookie (`__Host-` and Secure in production), idle and absolute expiry, revocation, the session list, "revoke others", and password change (which revokes the other sessions).
+    - CSRF: an HMAC token sent in `X-CSRF-Token`, plus an `Origin` check on unsafe requests.
+    - Login and setup are rate-limited per address and per account.
+    - Personal access tokens: `pat_…` with scopes `vault:read`, `vault:write`, `ai` and `automation`; stored as hashes and shown once.
+    - Roles: owner, editor and viewer. Viewers are read-only and there is no cross-vault access.
+  - **Vault core** (`app/vault`, `app/markdown`, `app/services/vault`).
+    - `VaultPath` validates every path; `VaultStorage` is the only code that touches files (atomic writes, fsync, symlink guard). An architecture test enforces this.
+    - The Markdown parser covers frontmatter (ruamel round-trip), wikilinks, embeds, Markdown links, tags, headings, block ids and tasks.
+    - `VaultService` runs the write pipeline under the per-vault advisory lock. Every mutation records its origin, a revision and a `change_log` row in one transaction. A stale `base_revision` returns 409 and keeps the losing content in `sync_conflicts`.
+    - Renames rewrite links in the shortest unambiguous form, skipping code. Deletes go to `.trash/`.
+  - **REST** (40 paths): vault and tree, folders, notes (CRUD, resolve, move, duplicate, download, metadata patch, ETag/304), revisions (list, diff, restore, name), trash (restore, purge with `X-Confirm: purge`), attachments (allowlist, magic bytes, sanitized names, sandboxed and `nosniff` serving, SVG as download) and full-text search (filters, plain-text snippets with match ranges, cursor pagination). Body limits answer 413.
+  - **Worker** (`python -m app.worker`):
+    - a PostgreSQL job queue (`SKIP LOCKED`, priorities, retries with exponential backoff, dedupe keys, heartbeats, graceful shutdown);
+    - a scheduler for `trash.purge` (hourly), `revisions.thin` (daily) and `backup.snapshot` (`BACKUP_INTERVAL_HOURS`);
+    - startup reconciliation, the watchdog watcher (500 ms debounce) and a periodic rescan. External moves are detected by hash or frontmatter `id`.
+    - `make reindex` and `POST /admin/reindex` rebuild the index from the files.
+    - Readiness now reports the worker heartbeat.
+  - **Backups.** `infrastructure/scripts/backup.sh` and `restore.sh` (`make backup`, `make restore file=…`), plus the worker snapshot, all write the same `tar.gz` (manifest, `pg_dump`, vault). The API image now includes `postgresql-client-16`.
+  - **Web.**
+    - `/setup` and `/login` screens outside the shell (zod validation, clear errors for wrong credentials, rate limiting, network failures and setup already done).
+    - `RequireAuth` guards the shell and returns to the requested page after sign-in.
+    - Session expiry: any 401 `session_expired` or `not_authenticated` answer clears the CSRF token and shows the sign-in page with a notice.
+    - The account menu shows the real user, vault and role, and offers sign-out.
+    - The Vault page shows real counts, storage, index state and the top-level folders, and lets the owner rebuild the index. The explorer and editor are Phase 4.
+    - The session lives only in the HttpOnly cookie and the CSRF token only in memory. Nothing auth-related is in web storage.
+  - **Fixed along the way.** Hover and pressed fills of primary and destructive buttons used translucent colors that fell to about 4.2:1 contrast in the light theme. They now use `--primary-hover`/`--primary-active` and `--destructive-hover`/`--destructive-active` tokens, which are checked for 4.5:1. Zod is imported only from `@/lib/zod` (jitless), because its `new Function` probe trips the production CSP. A vault created while the worker runs (first-run setup) is reconciled as soon as its watcher starts; before the fix, files written in the first seconds waited for the periodic rescan. A real-stack test (setup, external edit, reindex, sign-out, revoked session, CSRF) found this.
+  - **Tests.**
+    - pytest: 272 passed against real PostgreSQL (unit and integration). They include negative tests for path traversal (`..`, absolute, encoded, NUL, backslash, symlink escape, reserved names, case collisions, NFC/NFD), CSRF and Origin, roles (viewer read-only, other vault), token scopes, upload validation (magic bytes, extension, size, SVG served as a download) and archive validation on restore.
+    - Vitest: 24 files, 267 tests, including the auth guard, sign-in, setup, session expiry, sign-out, the Vault page and the zod/CSP guard.
+    - Playwright: 290 passed (10 skipped by design: desktop-only or mobile-only checks) at 390, 768, 1280 and 1600 px in both themes, including setup, sign-in, sign-out and session expiry. axe: 136 scans, 0 violations of any impact.
+    - Markdown fixtures in `packages/markdown-spec/fixtures` (8 cases).
+  - **Acceptance evidence.**
+    - Notes created through the API are checked byte for byte on disk.
+    - A file written outside PromptOS is indexed in under 2 s (measured in `test_worker_runtime`).
+    - Truncating the index and reconciling restores the same index (`test_reindex`).
+    - A backup restored into a scratch database serves the same notes (`test_backup_restore`).
+  - **Known limitations.**
+    - Rate limiting is in-process: it holds per API process and resets on restart.
+    - The restore script restores the default vault only, the only vault the app creates today.
+    - Attachments get new ids when the index is rebuilt from an empty database. Links to them are by path and are unaffected.
+    - Links in frontmatter properties report line 1.
+    - Rendered-HTML expectations and the TypeScript side of the Markdown fixtures arrive with the preview in Phase 4.
+    - Search uses PostgreSQL full-text search only. Fuzzy suggestions and the query grammar UI are Phase 5.
+
+### Phase 4 — Editor and prompt management (Prompt 4) ✅
 - **Vault layout:** three resizable panes. Explorer with nested folders, drag-and-drop move, context menus, search box, collections, tags and favorites sections.
 - **Editor:**
   - CodeMirror 6 with Markdown and GFM,
@@ -164,6 +218,38 @@ Development runs in 13 phases, one per prompt (Prompt 0 → Phase 0, and so on).
   - edits survive reload,
   - a concurrent edit from another tab produces a conflict banner, not data loss,
   - preview output matches the backend fixtures.
+
+- **Delivered (2026-12-17):**
+  - **Backend.**
+    - Migration `7c1e5a2f9d30`: `prompt_executions` (copy and export usage) and `activity_events` (`note.opened`). Both are app data, so `reindex` leaves them alone.
+    - `app/markdown/prompts.py` (pure): prompt text (the first ```` ```prompt ```` block, else the body), `{{name}}` discovery with `\{{` escapes, variable metadata from the `variables` frontmatter list (types text, multiline, number and select; defaults; required; options) with warnings for ignored settings, and rendering. Fixtures in `packages/markdown-spec/fixtures/prompts` (4 cases) run in Python and TypeScript.
+    - 11 new paths (51 in all): `GET /prompts` (search, category, tag, model, favorite, four sorts, cursor), `/prompts/facets`, `/prompts/{id}`, `POST /prompts/{id}/render` (no AI), `POST /prompts/{id}/usage` (PostgreSQL only, never the file), `GET/PATCH /settings` (editor and preview preferences), `GET /recent`, `GET /tags` (tag tree), `GET /notes/{id}/backlinks`, `/related` and `POST /notes/{id}/opened`.
+    - `POST /notes` builds the path from `folder` and `title` (renaming on conflict when asked) and stamps `frontmatter` values into the given `content`.
+    - The Caddy CSP allows `https:` images; the preview sanitizer still blocks them unless the user enables them.
+  - **Web.**
+    - Vault workspace (`features/vault`): resizable explorer, note and inspector panes from 1280 px, two panes from 768 px, one pane with drawers on phones; sizes and open panes are remembered.
+    - Explorer: lazy folder tree, create, rename, move (dialog or drag and drop), duplicate, download, move to trash (confirmed), context menus and a keyboard-reachable "More" menu, a filter, and Favorites, Recent, Collections and Tags sections, all from the API. Icons and colors per note type.
+    - Editor (`features/editor`): CodeMirror 6 with GFM, toolbar (touch-sized at the bottom on phones), shortcuts, undo and redo, optional line numbers, edit, split and preview modes (Ctrl/Cmd+E), title field, breadcrumbs, status bar (save state, words, reading time, cursor, last update), version history, download.
+    - Autosave and conflicts as described in ARCHITECTURE.md §5.5: 1 s idle, 5 s maximum, on blur, before navigation and on Ctrl/Cmd+S; local drafts; a 409 never replaces either version.
+    - Preview (`lib/markdown`, `components/common/MarkdownView`): markdown-it with the backend's conventions (wikilinks, embeds, tags, callouts, footnotes, task lists), DOMPurify, lazy highlight.js, safe external links, external images blocked by default.
+    - Attachments: upload from the picker, paste and drop, insert existing files, `![[name]]` embeds shown in the preview.
+    - Inspector: properties through the metadata PATCH (title, type, favorite, tags, aliases, custom scalar properties; lists and objects read-only), invalid YAML shown as a warning and never rewritten, details, backlinks with context, related notes. No AI controls.
+    - Prompt library (`features/prompts`): cards or list, search, category and tag filters, favorites, four sorts, usage from the database, "New prompt"; prompt workbench with the variable form (per type, required markers), live preview with unfilled placeholders marked, copy rendered or raw (validated), duplicate, favorite, export Markdown, history (view, compare, restore, name), "Save version". Execution shows the Phase 9 message; nothing is simulated.
+    - Settings → Editor: line numbers, wrapping, default mode, external images (saved to the account).
+    - Shortcuts: `Mod+N` or `Alt+N` new note, `Mod+S` save, `Mod+E` preview, `Mod+\` explorer, `Mod+Shift+\` inspector; the palette has a Vault group.
+  - **Fixed along the way.** MSW 3 renamed `onUnhandledRequest` to `onUnhandledFrame`, so the old option was silently ignored and a stray request could reach a local service; every MSW server now fails on unhandled requests. The active explorer row and the move dialog's selection used `text-primary` on a 10% primary fill (below 4.5:1), and now use the accent tokens. The workspace height now includes the TopBar's and BottomNav's 1px borders (it overlapped the tab bar by one pixel).
+  - **Tests.**
+    - pytest: 314 passed against real PostgreSQL (42 new: prompt parsing, the prompt, settings and workspace endpoints, roles and negative cases).
+    - Vitest: 37 files, 390 tests. The vault API is an in-memory model (`src/test/vault-model.ts`) served through MSW (`src/test/fake-vault.ts`) with revisions, 409 conflicts and merge patches: editor (open, Ctrl+S, autosave, modes, conflicts and every resolution, drafts, reload, paste upload, rename, invalid frontmatter, viewer, toolbar), autosave timing, explorer (tree, create, rename, move, drag and drop, trash, filter, viewer), workspace layouts, inspector patches, prompt library and workbench, revision history, editor settings, preview fixtures and XSS corpus, prompt fixtures, diff.
+    - Playwright: 338 passed (10 skipped by design) at 390, 768, 1280 and 1600 px in both themes. The same model serves every tab of a test (`tests/e2e/support/vault-backend.ts`). New `editor.spec.ts`: create and autosave then reload, Ctrl+S, preview sanitizing, two tabs with a conflict, image upload, inspector, prompt variables and copy, prompt creation, plus screenshots and axe for the editor and prompt screens. axe: 160 scans, 0 violations of any impact.
+    - Real stack (Vite, FastAPI, PostgreSQL test database, worker, scratch vault), each step checked on disk: note creation with its id, autosave, reload, favorite via the metadata patch with the other keys kept, a two-tab conflict saved as a copy with a new id, a real multipart upload shown in the preview, restoring version 1, title property and explorer rename, prompt creation, variables, copy and usage with the file untouched.
+  - **Known limitations.**
+    - Wikilink and tag autocomplete, create-on-click and alias handling in the editor are Phase 5.
+    - Notes don't refresh when another device saves until the note is reopened or the window regains focus; live updates (SSE `vault.changed`) come later. The conflict flow covers the overlap.
+    - Custom list and object properties are read-only in the inspector (edit them in the text).
+    - Upload tests in jsdom stub the repository call (jsdom's `FormData` cannot cross Node's fetch); the real multipart path is covered by Playwright and the real-stack run.
+    - Large notes render on the main thread (no worker yet).
+    - The running Docker images were not rebuilt in this phase (disk space); `make up` rebuilds them.
 
 ### Phase 5 — Knowledge features (Prompt 5)
 - **Links:** wikilink parsing and autocomplete (titles, aliases, headings), navigation, create-on-click for unresolved links with suggestions, broken-link report, embeds (notes and images).

@@ -11,22 +11,40 @@ export interface Shortcut {
   alt?: boolean;
 }
 
-/** Shortcuts that work in Phase 2. Feature shortcuts (spec §5.11) are added with them. */
+/** App shortcuts (spec §5.11). Feature shortcuts are added with their features. */
 export const SHORTCUTS = {
   commandPalette: { key: "k", mod: true },
   search: { key: "/" },
+  // Phase 4: vault workspace and editor.
+  newNote: { key: "n", mod: true },
+  newNoteFallback: { key: "n", alt: true },
+  save: { key: "s", mod: true },
+  togglePreview: { key: "e", mod: true },
+  toggleLeftPanel: { key: "\\", mod: true, shift: false },
+  toggleRightPanel: { key: "\\", mod: true, shift: true },
 } as const satisfies Record<string, Shortcut>;
+
+/** `KeyboardEvent.code` for keys whose `key` changes with Shift, Alt or the layout. */
+const KEY_CODES: Record<string, string> = { "\\": "Backslash" };
 
 const isLetter = (key: string) => /^[a-z]$/i.test(key);
 
 export function matchesShortcut(event: KeyboardEvent, shortcut: Shortcut, platform: Platform) {
-  if (event.key.toLowerCase() !== shortcut.key.toLowerCase()) return false;
+  const key = shortcut.key.toLowerCase();
+  // Alt+letter types another character on macOS, so letters also match by physical key.
+  const sameKey =
+    event.key.toLowerCase() === key ||
+    (isLetter(key) && event.code === `Key${key.toUpperCase()}`) ||
+    (KEY_CODES[key] !== undefined && event.code === KEY_CODES[key]);
+  if (!sameKey) return false;
   const modPressed = platform === "mac" ? event.metaKey : event.ctrlKey;
   const otherModPressed = platform === "mac" ? event.ctrlKey : event.metaKey;
   if (modPressed !== (shortcut.mod ?? false) || otherModPressed) return false;
   if (event.altKey !== (shortcut.alt ?? false)) return false;
-  // Symbols such as "/" need Shift on some layouts (AZERTY), so Shift only counts for letters.
-  if (isLetter(shortcut.key) && event.shiftKey !== (shortcut.shift ?? false)) return false;
+  // Symbols such as "/" need Shift on some layouts (AZERTY), so for symbols Shift only
+  // counts when the shortcut says so explicitly.
+  const shift = isLetter(shortcut.key) ? (shortcut.shift ?? false) : shortcut.shift;
+  if (shift !== undefined && event.shiftKey !== shift) return false;
   return true;
 }
 

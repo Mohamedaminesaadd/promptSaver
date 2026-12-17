@@ -58,4 +58,37 @@ for (const [name, value] of Object.entries(elementStubs)) {
   }
 }
 
+// CodeMirror measures text through Range rectangles, which jsdom does not lay out.
+const emptyRect = (): DOMRect => ({
+  x: 0,
+  y: 0,
+  width: 0,
+  height: 0,
+  top: 0,
+  right: 0,
+  bottom: 0,
+  left: 0,
+  toJSON: () => ({}),
+});
+const emptyRects = (): DOMRectList => {
+  const list: DOMRect[] = [];
+  return Object.assign(list, { item: () => null });
+};
+for (const target of [Range.prototype, Element.prototype]) {
+  if (!("getClientRects" in target) || target === Range.prototype) {
+    Object.defineProperty(target, "getClientRects", {
+      configurable: true,
+      writable: true,
+      value: emptyRects,
+    });
+  }
+}
+if (!("getBoundingClientRect" in Range.prototype)) {
+  Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+    configurable: true,
+    writable: true,
+    value: emptyRect,
+  });
+}
+
 export {};

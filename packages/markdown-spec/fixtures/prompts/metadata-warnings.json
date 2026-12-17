@@ -1,0 +1,141 @@
+{
+  "body": "{{color}} {{size}} {{count}} {{mood}} {{flag}} {{9lives}}\n",
+  "frontmatter_variables": [
+    "just a string",
+    {
+      "name": "9lives"
+    },
+    {
+      "name": "color",
+      "type": "colour"
+    },
+    {
+      "name": "color",
+      "description": "duplicate"
+    },
+    {
+      "name": "size",
+      "type": "select"
+    },
+    {
+      "name": "count",
+      "type": "number",
+      "default": "many"
+    },
+    {
+      "name": "mood",
+      "type": "select",
+      "options": [
+        "calm",
+        3,
+        true
+      ],
+      "default": "angry"
+    },
+    {
+      "name": "flag",
+      "required": "yes",
+      "default": true
+    },
+    {
+      "name": "unused",
+      "description": "Not in the text"
+    }
+  ],
+  "prompt_text": "{{color}} {{size}} {{count}} {{mood}} {{flag}} {{9lives}}\n",
+  "from_block": false,
+  "variables": [
+    {
+      "name": "color",
+      "type": "text",
+      "default": null,
+      "description": null,
+      "required": false,
+      "options": []
+    },
+    {
+      "name": "size",
+      "type": "text",
+      "default": null,
+      "description": null,
+      "required": false,
+      "options": []
+    },
+    {
+      "name": "count",
+      "type": "number",
+      "default": null,
+      "description": null,
+      "required": false,
+      "options": []
+    },
+    {
+      "name": "mood",
+      "type": "select",
+      "default": null,
+      "description": null,
+      "required": false,
+      "options": [
+        "calm",
+        "3",
+        "true"
+      ]
+    },
+    {
+      "name": "flag",
+      "type": "text",
+      "default": "true",
+      "description": null,
+      "required": false,
+      "options": []
+    }
+  ],
+  "warnings": [
+    "Variable #1 is not a mapping and is ignored.",
+    "Variable #2 has an invalid name and is ignored.",
+    "Variable `color` has an unknown type; `text` is used.",
+    "Variable `color` is defined more than once; the first is used.",
+    "Variable `size` is a select without options; `text` is used.",
+    "Variable `count`: the default is not a number and is ignored.",
+    "Variable `mood`: the default is not one of the options.",
+    "Variable `unused` is defined but not used in the prompt."
+  ],
+  "render_cases": [
+    {
+      "values": {},
+      "rendered": "{{color}} {{size}} {{count}} {{mood}} true {{9lives}}\n",
+      "missing": [
+        "color",
+        "size",
+        "count",
+        "mood"
+      ],
+      "invalid": []
+    },
+    {
+      "values": {
+        "color": "red",
+        "size": "L",
+        "count": "3",
+        "mood": "calm",
+        "flag": "false",
+        "9lives": "x"
+      },
+      "rendered": "red L 3 calm false {{9lives}}\n",
+      "missing": [],
+      "invalid": []
+    },
+    {
+      "values": {
+        "mood": "3",
+        "count": "-.5"
+      },
+      "rendered": "{{color}} {{size}} -.5 3 true {{9lives}}\n",
+      "missing": [
+        "color",
+        "size"
+      ],
+      "invalid": []
+    }
+  ]
+}

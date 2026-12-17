@@ -1,0 +1,48 @@
+{
+  "body": "Intro {{intro}}\n\n   ~~~~ prompt extra words\n   Indented {{first}}\n     deeper {{second}}\n~~~\nstill inside because the closing fence is shorter: {{third}}\n",
+  "frontmatter_variables": "not-a-list",
+  "prompt_text": "Indented {{first}}\n  deeper {{second}}\n~~~\nstill inside because the closing fence is shorter: {{third}}\n",
+  "from_block": true,
+  "variables": [
+    {
+      "name": "first",
+      "type": "text",
+      "default": null,
+      "description": null,
+      "required": false,
+      "options": []
+    },
+    {
+      "name": "second",
+      "type": "text",
+      "default": null,
+      "description": null,
+      "required": false,
+      "options": []
+    },
+    {
+      "name": "third",
+      "type": "text",
+      "default": null,
+      "description": null,
+      "required": false,
+      "options": []
+    }
+  ],
+  "warnings": [
+    "`variables` must be a list of variable definitions."
+  ],
+  "render_cases": [
+    {
+      "values": {
+        "first": "A",
+        "second": "B",
+        "third": "C",
+        "intro": "ignored"
+      },
+      "rendered": "Indented A\n  deeper B\n~~~\nstill inside because the closing fence is shorter: C\n",
+      "missing": [],
+      "invalid": []
+    }
+  ]
+}

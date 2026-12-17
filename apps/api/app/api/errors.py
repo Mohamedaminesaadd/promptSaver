@@ -11,6 +11,7 @@ from typing import Any
 
 import structlog
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -59,6 +60,7 @@ def problem_response(
     request_id: str | None = None,
     errors: list[FieldError] | None = None,
     headers: dict[str, str] | None = None,
+    extra: dict[str, Any] | None = None,
 ) -> JSONResponse:
     problem = ProblemDetails(
         type=f"{PROBLEM_TYPE_PREFIX}{code}",
@@ -70,12 +72,16 @@ def problem_response(
         request_id=request_id,
         errors=errors,
     )
+    body = problem.model_dump(exclude_none=True)
+    for key, value in (extra or {}).items():
+        # Extension members never replace the standard ones.
+        body.setdefault(key, value)
     response_headers = dict(headers or {})
     if request_id:
         response_headers["X-Request-Id"] = request_id
     return JSONResponse(
         status_code=status,
-        content=problem.model_dump(exclude_none=True),
+        content=jsonable_encoder(body),
         media_type=PROBLEM_MEDIA_TYPE,
         headers=response_headers,
     )
@@ -98,6 +104,8 @@ async def app_error_handler(request: Request, exc: Exception) -> JSONResponse:
         detail=exc.detail,
         instance=request.url.path,
         request_id=_request_id(request),
+        headers=exc.headers or None,
+        extra=exc.extra or None,
     )
 
 

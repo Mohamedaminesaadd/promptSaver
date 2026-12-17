@@ -1,5 +1,7 @@
 import {
+  AUTH_ROUTES,
   expect,
+  FRESH_INSTALL,
   expectContentClearsTabBar,
   expectNavigationFor,
   expectNoHorizontalOverflow,
@@ -39,6 +41,25 @@ for (const theme of THEMES) {
           path: screenshotPath(theme, breakpoint.width, route.name),
           fullPage: true,
           animations: "disabled",
+        });
+      });
+    }
+
+    for (const route of AUTH_ROUTES) {
+      test.describe(() => {
+        test.use({ authState: route.auth });
+
+        test(`${route.name} screen renders without overflow`, async ({ page, breakpoint }) => {
+          await openRoute(page, route);
+          await expectNoHorizontalOverflow(page);
+          for (const slot of ["sidebar", "rail", "bottom-nav"]) {
+            await expect(page.locator(`[data-slot="${slot}"]`)).toHaveCount(0);
+          }
+          await page.screenshot({
+            path: screenshotPath(theme, breakpoint.width, route.name),
+            fullPage: true,
+            animations: "disabled",
+          });
         });
       });
     }
@@ -113,14 +134,15 @@ for (const theme of THEMES) {
       if (breakpoint.navigation === "sidebar") {
         await page
           .getByRole("complementary", { name: "Sidebar" })
-          .getByRole("button", { name: /Local workspace/ })
+          .getByRole("button", { name: new RegExp(FRESH_INSTALL.me.user.display_name) })
           .click();
       } else {
         await page.getByRole("button", { name: "Account" }).click();
       }
       const menu = page.getByRole("menu");
       await expect(menu).toBeVisible();
-      await expect(menu.getByText("Not signed in")).toBeVisible();
+      await expect(menu.getByText(FRESH_INSTALL.me.user.email)).toBeVisible();
+      await expect(menu.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
       await page.screenshot({
         path: screenshotPath(theme, breakpoint.width, "menu-account"),
         animations: "disabled",

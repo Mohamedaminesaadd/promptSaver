@@ -1,11 +1,5 @@
-import { appendFileSync, mkdirSync } from "node:fs";
-import path from "node:path";
-
-import AxeBuilder from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
-
 import {
-  ARTIFACTS_DIR,
+  AUTH_ROUTES,
   expect,
   MOD,
   openRoute,
@@ -15,35 +9,13 @@ import {
   THEMES,
   useTheme,
 } from "./support/app";
+import { scan } from "./support/axe";
 
 /*
  * axe-core (WCAG 2.0/2.1/2.2 A and AA rules) on every route and the global overlays, in
  * both themes, at the project's viewport. Serious and critical violations fail the test;
  * every finding, whatever its impact, is written to test-artifacts/accessibility/.
  */
-const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
-const BLOCKING = new Set(["serious", "critical"]);
-
-const REPORT_DIR = path.join(ARTIFACTS_DIR, "accessibility");
-
-/** Scans the page and appends every finding to accessibility/axe-<width>.jsonl. */
-async function scan(page: Page, width: number, theme: string, screen: string) {
-  const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-  const violations = results.violations.map((violation) => ({
-    id: violation.id,
-    impact: violation.impact ?? null,
-    help: violation.help,
-    nodes: violation.nodes.map((node) => node.target.join(" ")),
-  }));
-  mkdirSync(REPORT_DIR, { recursive: true });
-  appendFileSync(
-    path.join(REPORT_DIR, `axe-${String(width)}.jsonl`),
-    `${JSON.stringify({ width, theme, screen, passes: results.passes.length, violations })}\n`,
-  );
-  const blocking = violations.filter((violation) => BLOCKING.has(violation.impact ?? ""));
-  expect(blocking, `serious or critical axe violations on ${screen}`).toEqual([]);
-}
-
 for (const theme of THEMES) {
   test.describe(`${theme} theme`, () => {
     test.beforeEach(async ({ page }) => {
@@ -54,6 +26,24 @@ for (const theme of THEMES) {
       test(`${route.name} has no serious violations`, async ({ page, breakpoint }) => {
         await openRoute(page, route);
         await scan(page, breakpoint.width, theme, route.name);
+      });
+    }
+
+    for (const route of AUTH_ROUTES) {
+      test.describe(() => {
+        test.use({ authState: route.auth });
+
+        test(`${route.name} screen has no serious violations`, async ({ page, breakpoint }) => {
+          await openRoute(page, route);
+          await scan(page, breakpoint.width, theme, route.name);
+        });
+
+        test(`${route.name} screen shows field errors accessibly`, async ({ page, breakpoint }) => {
+          await openRoute(page, route);
+          await page.getByRole("button", { name: /Sign in|Create account/ }).click();
+          await expect(page.getByLabel("Email")).toHaveAttribute("aria-invalid", "true");
+          await scan(page, breakpoint.width, theme, `${route.name}-errors`);
+        });
       });
     }
 

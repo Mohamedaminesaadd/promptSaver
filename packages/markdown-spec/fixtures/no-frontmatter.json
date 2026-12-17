@@ -1,0 +1,31 @@
+{
+  "bom": false,
+  "newline": "\n",
+  "has_frontmatter": false,
+  "frontmatter_valid": true,
+  "frontmatter": {},
+  "file_id": null,
+  "title": "no-frontmatter",
+  "type": "note",
+  "favorite": false,
+  "created": null,
+  "updated": null,
+  "aliases": [],
+  "tags": [],
+  "headings": [],
+  "block_ids": [],
+  "links": [
+    {
+      "kind": "wikilink",
+      "target": "Somewhere",
+      "fragment": null,
+      "display": null,
+      "line": 3,
+      "to_note": true,
+      "exact_path": false
+    }
+  ],
+  "tasks": [],
+  "word_count": 11,
+  "excerpt": "Just text, no heading and no frontmatter. It links to Somewhere."
+}

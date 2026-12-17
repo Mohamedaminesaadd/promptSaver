@@ -71,7 +71,10 @@ async def test_readiness_is_ready_against_migrated_database(db_client: AsyncClie
     checks = _checks(body)
     for name in ("database", "extensions", "migrations", "vault", "configuration"):
         assert checks[name]["status"] == "ok", checks[name]
-    assert checks["worker"]["status"] == "not_initialized"
+    # No worker runs in this test: the optional check fails without blocking readiness.
+    assert checks["worker"]["status"] == "fail"
+    assert checks["worker"]["required"] is False
+    assert "heartbeat" in checks["worker"]["detail"]
 
 
 async def test_readiness_detects_pending_migrations(

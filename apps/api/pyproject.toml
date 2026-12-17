@@ -19,6 +19,13 @@ dependencies = [
   "asyncpg==0.32.0",
   "alembic==1.20.1",
   "structlog==26.1.0",
+  # Phase 3: auth, vault, Markdown indexing, file watching, uploads
+  "argon2-cffi==25.1.0",
+  "ruamel.yaml==0.19.1",
+  "markdown-it-py==4.3.0",
+  "mdit-py-plugins==0.7.0",
+  "watchdog==7.1.1",
+  "python-multipart==0.0.34",
 ]
 
 [project.optional-dependencies]
@@ -65,7 +72,9 @@ known-first-party = ["app", "tests"]
 known-third-party = ["alembic"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106", "S603"]
+# Tests check files on disk synchronously on purpose (ASYNC240) and run PostgreSQL
+# client tools from PATH (S607).
+"tests/**" = ["S101", "S105", "S106", "S108", "S603", "S607", "ASYNC240"]
 "scripts/**" = ["T20"]
 
 # ---------------------------------------------------------------------------

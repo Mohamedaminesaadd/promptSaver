@@ -3,6 +3,9 @@ import path from "node:path";
 
 import { test as base, expect, type Page, type TestInfo } from "@playwright/test";
 
+import type { VaultModel } from "../../../src/test/vault-model";
+
+import { createE2eVault, installVaultBackend } from "./vault-backend";
 import { VIEWPORTS, type Viewport } from "./viewports";
 
 export { expect };
@@ -22,6 +25,15 @@ export interface AppRoute {
   path: string;
   heading: string;
 }
+
+/** What the mocked API says about this browser (see the `authState` option). */
+export type AuthState = "signed-in" | "signed-out" | "setup";
+
+/** Screens shown before the app shell, each in the auth state that shows it. */
+export const AUTH_ROUTES: readonly (AppRoute & { auth: AuthState })[] = [
+  { name: "setup", path: "/setup", heading: "Set up PromptOS", auth: "setup" },
+  { name: "login", path: "/login", heading: "Sign in", auth: "signed-out" },
+];
 
 export const ROUTES: readonly AppRoute[] = [
   { name: "dashboard", path: "/", heading: "Dashboard" },
@@ -48,9 +60,18 @@ const CONTENT_SECURITY_POLICY = (() => {
 })();
 
 /*
- * Fixed API answers so the System status screen renders the same way on every run. They
- * mirror the real response shapes (see src/types/api.gen.ts); no product data is involved.
+ * Fixed API answers so every screen renders the same way on every run. They mirror the
+ * real response shapes (see src/types/api.gen.ts). The account and vault answers are real
+ * responses captured from a fresh setup with starter content (fresh-install.json).
  */
+interface FreshInstall {
+  me: { user: { id: string; display_name: string; email: string } } & Record<string, unknown>;
+  vault: Record<string, unknown>;
+  tree: Parameters<typeof createE2eVault>[2];
+}
+export const FRESH_INSTALL = JSON.parse(
+  readFileSync(path.join(import.meta.dirname, "fresh-install.json"), "utf8"),
+) as FreshInstall;
 const HEALTH = { status: "ok", service: "promptos-api", version: "0.1.0", environment: "test" };
 const READINESS = {
   status: "ready",
@@ -65,15 +86,10 @@ const READINESS = {
       true,
       "Extensions citext, pg_trgm, unaccent, vector and text search configuration 'promptos' are installed.",
     ],
-    ["migrations", "ok", true, "Schema is at head revision 0001."],
+    ["migrations", "ok", true, "Schema is at head revision 434d5a0954a6."],
     ["vault", "ok", true, "Vault directory is available and writable."],
     ["configuration", "ok", true, "Required settings are present and valid."],
-    [
-      "worker",
-      "not_initialized",
-      false,
-      "Worker heartbeats arrive with the job queue (Phase 3); worker liveness is not reported yet.",
-    ],
+    ["worker", "ok", false, "A worker reported a heartbeat 4s ago."],
   ].map(([name, status, required, detail]) => ({
     name,
     status,
@@ -91,34 +107,58 @@ export function viewportOf(testInfo: TestInfo): Viewport {
 }
 
 interface Fixtures {
-  /** Problems the page reported: console errors, uncaught exceptions, CSP violations. */
+  /** Auth state the mocked API reports. Override with `test.use({ authState })`. */
+  authState: AuthState;
+  /**
+   * Problems any page of the test reported: console errors, uncaught exceptions, CSP
+   * violations and API requests nothing answers. A test that provokes an expected error
+   * (a 409 conflict) removes it before the end.
+   */
   pageProblems: string[];
   /** The project's viewport and the navigation it must show. */
   breakpoint: Viewport;
+  /** The in-memory vault API shared by every page (tab) of the test. */
+  vault: VaultModel;
 }
 
+const apiPath = (pathname: string) => (url: URL) => url.pathname === pathname;
+
 export const test = base.extend<Fixtures>({
+  authState: ["signed-in", { option: true }],
   // Playwright reads fixture dependencies from this (empty) destructuring pattern.
   // eslint-disable-next-line no-empty-pattern
   breakpoint: async ({}, provide, testInfo) => {
     await provide(viewportOf(testInfo));
   },
   pageProblems: [
-    async ({ page }, provide) => {
+    async ({ context, page, authState }, provide) => {
       const problems: string[] = [];
-      page.on("console", (message) => {
-        if (message.type() === "error") problems.push(`console: ${message.text()}`);
-      });
-      page.on("pageerror", (error) => {
-        problems.push(`pageerror: ${error.message}`);
-      });
-      await page.addInitScript(() => {
+      const watch = (target: Page) => {
+        target.on("console", (message) => {
+          if (message.type() === "error") problems.push(`console: ${message.text()}`);
+        });
+        target.on("pageerror", (error) => {
+          problems.push(`pageerror: ${error.message}`);
+        });
+      };
+      watch(page);
+      context.on("page", watch);
+      await context.addInitScript(() => {
         document.addEventListener("securitypolicyviolation", (event) => {
           console.error(`CSP violation: ${event.violatedDirective} ${event.blockedURI}`);
         });
       });
 
-      await page.route("**/*", async (route) => {
+      // Routes registered later run first: this one only sees what nothing else answers.
+      await context.route(
+        (url) => url.pathname.startsWith("/api/"),
+        async (route) => {
+          const url = new URL(route.request().url());
+          problems.push(`unmocked API request: ${route.request().method()} ${url.pathname}`);
+          await route.fulfill({ status: 501, json: { detail: "Not mocked in the e2e tests." } });
+        },
+      );
+      await context.route("**/*", async (route) => {
         const request = route.request();
         if (request.resourceType() !== "document") {
           await route.fallback();
@@ -130,12 +170,30 @@ export const test = base.extend<Fixtures>({
           headers: { ...response.headers(), "content-security-policy": CONTENT_SECURITY_POLICY },
         });
       });
-      await page.route("**/api/v1/health", (route) => route.fulfill({ json: HEALTH }));
-      await page.route("**/api/v1/health/ready", (route) => route.fulfill({ json: READINESS }));
+      await context.route("**/api/v1/health", (route) => route.fulfill({ json: HEALTH }));
+      await context.route("**/api/v1/health/ready", (route) => route.fulfill({ json: READINESS }));
+      await context.route(apiPath("/api/v1/auth/status"), (route) =>
+        route.fulfill({
+          json: { setup_required: authState === "setup", authenticated: authState === "signed-in" },
+        }),
+      );
+      await context.route(apiPath("/api/v1/auth/csrf"), (route) =>
+        route.fulfill({ json: { csrf_token: "e2e-csrf-token" } }),
+      );
 
       await provide(problems);
 
       expect(problems, "the page reported errors").toEqual([]);
+    },
+    { auto: true },
+  ],
+  vault: [
+    // Depends on pageProblems so its routes are registered later and run first.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    async ({ context, pageProblems: _registeredFirst }, provide) => {
+      const model = createE2eVault(FRESH_INSTALL.me, FRESH_INSTALL.vault, FRESH_INSTALL.tree);
+      await installVaultBackend(context, model);
+      await provide(model);
     },
     { auto: true },
   ],
@@ -155,6 +213,9 @@ export async function openRoute(page: Page, route: AppRoute) {
   await expect(page.getByRole("heading", { level: 1, name: route.heading })).toBeVisible();
   if (route.name === "system") {
     await expect(page.getByRole("list", { name: "Readiness checks" })).toBeVisible();
+  }
+  if (route.name === "vault") {
+    await expect(page.getByRole("list", { name: "Top-level folders and notes" })).toBeVisible();
   }
   await page.evaluate(() => document.fonts.ready);
 }

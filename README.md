@@ -2,7 +2,7 @@
 
 A self-hosted personal knowledge and AI workspace. It brings together an Obsidian-compatible Markdown vault, a prompt library, an AI assistant, an automation studio, analytics and PDF export, and it installs as a PWA on desktop and Android.
 
-> **Status: Phase 2 (Design system and app shell).** The repository holds the working skeleton: a FastAPI API, a background worker, PostgreSQL 16 with pgvector, Docker Compose and Caddy. The React PWA now has its design system, light and dark themes, and a responsive app shell with navigation for every section, a command palette (Ctrl/⌘ K) and a search UI. The only live data page so far is **System status**. The other sections show what they will contain and the phase that delivers them; see [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
+> **Status: Phase 4 (Editor and prompt management).** The backend stores notes as plain Markdown files in the vault, with an index, revisions, trash, attachments, link updates and full-text search, all behind a REST API with accounts, sessions and access tokens. A background worker runs jobs, follows edits made outside PromptOS (for example in Obsidian) and takes backups. The web app now has the vault workspace (explorer, Markdown editor with autosave, live preview and conflict handling, properties inspector, attachments) and the prompt library (variables, live preview, copy, history). Links and tags autocomplete, templates and advanced search arrive in Phase 5; see [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
 
 | Document | Contents |
 |---|---|
@@ -30,7 +30,9 @@ make setup    # create .env (with generated secrets), install dependencies, migr
 make dev      # PostgreSQL in Docker + FastAPI (auto-reload) + Vite
 ```
 
-Open <http://localhost:5173> and choose **System status**. The page shows the real state of the API, the database, its extensions and migrations, the vault directory and the configuration.
+Open <http://localhost:5173>. The first visit shows the **setup** screen, which creates the owner account and the vault (with optional starter folders and templates). After that, PromptOS asks you to sign in. There is no public registration.
+
+**Vault** shows the real counts, storage and index state of the vault. **System status** shows the state of the API, the database, its extensions and migrations, the vault directory, the configuration and the worker.
 
 `make help` lists every command.
 
@@ -59,6 +61,19 @@ The script copies [.env.example](.env.example) and fills in fresh random secrets
 | `API_PORT` / `WEB_DEV_PORT` | `8000` / `5173` | Host ports of uvicorn and Vite in `make dev` |
 | `WEB_PORT` / `SITE_ADDRESS` / `DOCKER_PUBLIC_BASE_URL` | `8080` / `:80` / `http://localhost:8080` | Docker stack: published port, Caddy site address, public URL |
 
+Optional settings, commented out in `.env.example` with their defaults:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `MAX_UPLOAD_MB` | `25` | Largest attachment accepted |
+| `TRASH_RETENTION_DAYS` | `30` | Days before trashed items are purged |
+| `WRITE_IDS_TO_FRONTMATTER` | `true` | Store each note's id in its frontmatter (`id:`), so it survives renames made outside PromptOS |
+| `WATCHER_ENABLED` / `WATCHER_DEBOUNCE_MS` / `RESCAN_INTERVAL_S` | `true` / `500` / `300` | How the worker follows edits made outside PromptOS (`0` turns the rescan off) |
+| `SESSION_IDLE_DAYS` / `SESSION_ABSOLUTE_DAYS` | `14` / `90` | Session expiry after inactivity, and in any case |
+| `SESSION_COOKIE_SECURE` | *(auto)* | Secure session cookie (named `__Host-promptos_session`). On by default in production and when the public URL is HTTPS. Browsers accept Secure cookies over plain HTTP only on `localhost`; to sign in over plain HTTP on another address, serve HTTPS (recommended) or set it to `false`. |
+| `LOGIN_RATE_PER_MINUTE` / `LOGIN_RATE_PER_HOUR_PER_ACCOUNT` | `5` / `20` | Sign-in attempts allowed per address and per account |
+| `BACKUP_DIR` / `BACKUP_KEEP` / `BACKUP_INTERVAL_HOURS` | `./backups` / `7` / `24` | Where backups go, how many are kept, and how often the worker takes one |
+
 Keep one `KEY=value` per line, without quotes or trailing comments. **Never commit `.env`**: it is git-ignored, and so are `.env.*` files apart from `.env.example`.
 
 ## Local development
@@ -67,12 +82,13 @@ Keep one `KEY=value` per line, without quotes or trailing comments. **Never comm
 make dev
 ```
 
-`make dev` starts these three processes; Ctrl-C stops the two servers:
+`make dev` starts these processes; Ctrl-C stops the API, the worker and Vite:
 
 | Process | URL |
 |---|---|
 | PostgreSQL 16 + pgvector (Docker, container `promptos-db-1`) | `127.0.0.1:${POSTGRES_PORT}` |
 | FastAPI with `--reload` | <http://127.0.0.1:8000/api/v1/health> · docs at `/api/v1/docs` |
+| Worker: jobs, scheduler, vault watcher | — |
 | Vite dev server (proxies `/api` to FastAPI) | <http://localhost:5173> |
 
 Ports come from `.env`. Before the servers start, `make dev` brings the database up and applies migrations. PostgreSQL keeps running afterwards; stop it with `make db-down`.
@@ -83,9 +99,22 @@ To run the pieces separately:
 make db-up        # PostgreSQL only
 make dev-api      # FastAPI only (expects PostgreSQL running)
 make dev-web      # Vite only
+make worker       # worker only
 ```
 
-The worker is not part of `make dev` yet, because it has no jobs until Phase 3. Run it by hand with `cd apps/api && .venv/bin/python -m app.worker`.
+The worker does not reload on code changes; restart `make dev` (or `make worker`) after changing backend code.
+
+## Vault, backups and reindex
+
+The vault is the folder `VAULT_PATH` (`./vault-data` by default). Its Markdown files are the source of truth. You can edit them with any editor or with Obsidian while PromptOS runs: the worker indexes changes within about two seconds, and a periodic rescan catches anything the file watcher misses.
+
+```bash
+make reindex                 # rebuild the whole index from the files (also: POST /api/v1/admin/reindex)
+make backup                  # database dump + vault files → backups/promptos-backup-<UTC time>.tar.gz
+make restore file=backups/promptos-backup-<UTC time>.tar.gz   # asks for confirmation
+```
+
+The worker also takes a backup every `BACKUP_INTERVAL_HOURS` (24 by default) and keeps the newest `BACKUP_KEEP` (7). Archives are readable only by their owner (mode 600) and contain no secrets; `.env` is not part of a backup, so keep a copy of it somewhere safe. A restore checks the archive first. It then replaces the database and moves the current vault contents aside to `vault-data.before-restore-<time>` instead of deleting them. Both scripts use the `db` service of Docker Compose; set `PROMPTOS_DB_MODE=local` to use local PostgreSQL tools and the libpq variables instead.
 
 ## Docker (full stack)
 
@@ -102,7 +131,7 @@ Open <http://localhost:8080>. The stack contains:
 | `db` | `pgvector/pgvector:pg16`. Data is in the `pgdata` volume; no host port is published. |
 | `migrate` | One-shot `alembic upgrade head`; `api` and `worker` start only after it succeeds |
 | `api` | FastAPI, uvicorn, runs as `PROMPTOS_UID:PROMPTOS_GID`. `./vault-data` is mounted at `/vault`. |
-| `worker` | Same image, `python -m app.worker`. Stops cleanly on SIGTERM. |
+| `worker` | Same image, `python -m app.worker`: jobs, scheduler, vault watcher and periodic rescan. Stops cleanly on SIGTERM. |
 | `web` | Caddy 2: serves the built SPA with security headers and reverse-proxies `/api/*` to `api` (no buffering, ready for SSE) |
 
 Inside Docker, `ENVIRONMENT=production`. Logs are JSON, and the interactive API docs and `openapi.json` are not served. Other commands: `make ps`, `make logs`, `make down` (keeps volumes and data).
@@ -115,12 +144,12 @@ Inside Docker, `ENVIRONMENT=production`. Logs are JSON, and the interactive API 
 make test         # everything
 make test-api     # pytest: unit + integration against real PostgreSQL
 make test-web     # Vitest + Testing Library
-make e2e          # Playwright: every route at 390, 768, 1280 and 1600 px, light and dark
+make e2e          # Playwright: every route and the editing workflows at 390, 768, 1280 and 1600 px, light and dark
 ```
 
 Backend integration tests run against a real PostgreSQL database, never SQLite. The suite creates `<POSTGRES_DB>_test` on the development server and migrates it to head. Set `TEST_DATABASE_URL` to use a different database. `make test-api` sets `PROMPTOS_REQUIRE_DB=1`, so if the database is unreachable the run fails instead of silently skipping the integration tests.
 
-`make e2e` builds the web app, serves it with `vite preview` on port 4173 and runs Playwright with the system Google Chrome; no browser download is needed. Set `PLAYWRIGHT_CHANNEL` to use another browser channel. It does not need the API or the database, because the System status answers are fixed in the test.
+`make e2e` builds the web app, serves it with `vite preview` on port 4173 and runs Playwright with the system Google Chrome; no browser download is needed. Set `PLAYWRIGHT_CHANNEL` to use another browser channel. It does not need the API or the database: the account answers are real responses captured from a fresh setup (`tests/e2e/support/fresh-install.json`), and the vault API is an in-memory model shared by every tab of a test (`tests/e2e/support/vault-backend.ts`), so editing, autosave, reload and two-tab conflicts run in a real browser.
 - It saves screenshots to `apps/web/test-artifacts/screenshots/<theme>/<width>/`.
 - It saves the axe accessibility report to `apps/web/test-artifacts/accessibility/summary.md`.
 - [apps/web/test-artifacts/README.md](apps/web/test-artifacts/README.md) explains what each spec checks.
@@ -160,7 +189,7 @@ The baseline revision installs the `citext`, `pg_trgm`, `unaccent` and `vector` 
 apps/api/          FastAPI app + worker (Python 3.12, SQLAlchemy 2 async, Alembic)
 apps/web/          React 19 + TypeScript + Vite + Tailwind v4 + shadcn/ui
 packages/          markdown-spec fixtures shared by the Python and TypeScript test suites
-infrastructure/    Caddyfile, PostgreSQL init SQL, scripts (generate_env.py)
+infrastructure/    Caddyfile, PostgreSQL init SQL, scripts (generate_env.py, backup.sh, restore.sh)
 vault-data/        the Markdown vault (contents git-ignored)
 docs/              specification, architecture, schema, API design, roadmap
 ```
@@ -178,7 +207,10 @@ docs/              specification, architecture, schema, API design, roadmap
 | Readiness shows **Migrations: fail** | The schema is behind the code. Run `make migrate`. |
 | Readiness shows **Database: fail** | PostgreSQL is not running or `DATABASE_URL` is wrong. Run `make db-up` and check the port in `.env`. |
 | Readiness shows **Vault directory: fail** | `VAULT_PATH` is missing or not writable by your user (or by `PROMPTOS_UID` in Docker). |
-| **Background worker: Not initialized** | Expected in Phase 1. Worker heartbeats arrive with the job queue in Phase 3. |
+| Readiness shows **Background worker: fail** | No worker has reported in the last 60 s. Start it with `make worker` (or `make dev`). The check is not required, so the API stays ready, but external edits, scheduled jobs and backups wait for the worker. |
+| The setup screen appears again | The database was reset or points elsewhere. Setup runs only when no account exists; the files in the vault are kept and indexed as they are. |
+| Sign-in answers **Too many attempts** | Login is limited to 5 attempts per minute per address and 20 per hour per account. Wait, then try again. |
+| Edits made in another editor don't show up | Check that the worker runs. On Docker Desktop (macOS, Windows) the file watcher may not see bind-mount events; the periodic rescan (`RESCAN_INTERVAL_S`, 300 s by default) picks them up. Run `make reindex` to force it. |
 | `make e2e`: `Chromium distribution 'chrome' is not found` | Install Google Chrome, set `PLAYWRIGHT_CHANNEL` to an installed channel, or run `npx playwright install chromium` in `apps/web`. |
 | `password authentication failed` after regenerating `.env` | The `pgdata` volume was initialised with the previous password. Put the old password back, or reset the database with `docker compose down -v`, which **deletes all database data**. |
 | Database recreated when switching between `make dev` and `make up` | Expected. The development override publishes the database port and the full stack does not. Data is kept in the `pgdata` volume. |

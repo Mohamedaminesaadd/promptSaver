@@ -1,4 +1,4 @@
-import { Activity, ArrowRight, Info, Keyboard, Palette } from "lucide-react";
+import { Activity, ArrowRight, Info, Keyboard, Palette, PencilLine } from "lucide-react";
 import { useId } from "react";
 import { Link, useSearchParams } from "react-router";
 
@@ -12,11 +12,12 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { EditorPreferencesPanel } from "@/features/settings";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { SHORTCUTS, type Shortcut } from "@/lib/shortcuts";
 import { useLayoutStore } from "@/stores/layout-store";
 
-const TABS = ["appearance", "keyboard", "about"] as const;
+const TABS = ["appearance", "editor", "keyboard", "about"] as const;
 type SettingsTab = (typeof TABS)[number];
 
 function isSettingsTab(value: string | null): value is SettingsTab {
@@ -43,6 +44,10 @@ export function SettingsPage() {
             <Palette aria-hidden="true" />
             Appearance
           </TabsTrigger>
+          <TabsTrigger value="editor">
+            <PencilLine aria-hidden="true" />
+            Editor
+          </TabsTrigger>
           <TabsTrigger value="keyboard">
             <Keyboard aria-hidden="true" />
             Keyboard
@@ -54,6 +59,9 @@ export function SettingsPage() {
         </TabsList>
         <TabsContent value="appearance">
           <AppearanceSettings />
+        </TabsContent>
+        <TabsContent value="editor" className="flex flex-col gap-(--space-section)">
+          <EditorPreferencesPanel />
         </TabsContent>
         <TabsContent value="keyboard">
           <KeyboardSettings />
@@ -120,6 +128,16 @@ function AppearanceSettings() {
 const SHORTCUT_LIST: readonly { action: string; shortcut: Shortcut }[] = [
   { action: "Open the command palette", shortcut: SHORTCUTS.commandPalette },
   { action: "Search the workspace", shortcut: SHORTCUTS.search },
+  { action: "New note", shortcut: SHORTCUTS.newNote },
+  { action: "New note (where the browser keeps ⌘/Ctrl+N)", shortcut: SHORTCUTS.newNoteFallback },
+  { action: "Save the note now", shortcut: SHORTCUTS.save },
+  { action: "Switch between editing and preview", shortcut: SHORTCUTS.togglePreview },
+  { action: "Show or hide the explorer", shortcut: SHORTCUTS.toggleLeftPanel },
+  { action: "Show or hide the inspector", shortcut: SHORTCUTS.toggleRightPanel },
+  { action: "Bold", shortcut: { key: "b", mod: true } },
+  { action: "Italic", shortcut: { key: "i", mod: true } },
+  { action: "Undo", shortcut: { key: "z", mod: true } },
+  { action: "Redo", shortcut: { key: "z", mod: true, shift: true } },
   { action: "Move between results and commands", shortcut: { key: "ArrowDown" } },
   { action: "Run the highlighted command", shortcut: { key: "Enter" } },
   { action: "Close a dialog, menu or panel", shortcut: { key: "Escape" } },
@@ -129,7 +147,7 @@ function KeyboardSettings() {
   return (
     <Panel
       title="Shortcuts"
-      description="These work now. Editor and navigation shortcuts, and custom bindings, arrive with their features (Phase 4 and 5)."
+      description="Editor shortcuts work while a note is open. ⌘/Ctrl+click follows a link in the editor. Custom bindings arrive in Phase 5."
     >
       <dl className="flex flex-col divide-y">
         {SHORTCUT_LIST.map(({ action, shortcut }) => (
@@ -151,7 +169,6 @@ function KeyboardSettings() {
 const UPCOMING_SETTINGS: readonly { label: string; phase: number }[] = [
   { label: "Account, sessions and access tokens", phase: 3 },
   { label: "Vault location and starter templates", phase: 3 },
-  { label: "Editor preferences", phase: 4 },
   { label: "Custom keyboard shortcuts", phase: 5 },
   { label: "AI providers, keys and models", phase: 9 },
   { label: "Offline storage and sync", phase: 11 },

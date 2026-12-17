@@ -11,9 +11,15 @@ npx playwright show-report             # HTML report (apps/web/playwright-report
 ```
 
 The suite builds the app (`vite build`) and serves it with `vite preview` on
-127.0.0.1:4173. Requests to `/api/v1/health` and `/api/v1/health/ready` are answered by
-fixed responses so the System status screen is the same on every run, and the backend is
-not needed. Every page is served with the production Content-Security-Policy, read from
+127.0.0.1:4173. API requests are answered by fixed responses, so every screen is the same
+on every run and the backend is not needed:
+
+- health and readiness mirror a healthy development stack;
+- `/auth/*`, `/vault` and `/vault/tree` replay real responses captured from a fresh setup
+  with starter content (`tests/e2e/support/fresh-install.json`).
+
+The `authState` option (`signed-in` by default, `signed-out`, `setup`) sets what
+`/auth/status` reports. Every page is served with the production Content-Security-Policy, read from
 `infrastructure/caddy/Caddyfile`. Any console error, uncaught exception or CSP violation
 fails the test.
 
@@ -30,6 +36,7 @@ test-artifacts/
 │     width  390 (phone) | 768 (tablet) | 1280 (laptop) | 1600 (desktop)
 │     screen dashboard, vault, prompts, graph, analytics, assistant, automation,
 │            settings, system, not-found            full page, one per route
+│            setup, login                           full page, before the shell
 │            overlay-command-palette, overlay-search, menu-account
 │            overlay-navigation-sheet               390 and 768 only
 │            sidebar-collapsed                      1280 and 1600 only
@@ -46,8 +53,8 @@ middle of the image. In the browser it stays at the bottom of the screen.
 
 ## What the specs check
 
-| Spec                              | Checks                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tests/e2e/screens.spec.ts`       | Each route at each width in both themes: the theme class is right, the navigation matches the breakpoint (bottom nav < 640 px, rail 640–1023 px, sidebar ≥ 1024 px), there is no horizontal overflow, page content ends above the phone tab bar. Also the overlays and menus.                                                                                                                                             |
-| `tests/e2e/accessibility.spec.ts` | axe-core with the `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and `wcag22aa` tags on every route and on the command palette, search, navigation sheet and collapsed sidebar, in both themes. A serious or critical violation fails the test; every finding goes in the report.                                                                                                                                             |
-| `tests/e2e/shell.spec.ts`         | Skip link, the focus ring and focus moving to `<main>`. The command palette (Ctrl/⌘ K, arrow keys, Enter, empty state, Escape) and search (`/`, Escape). The theme persists across reloads and follows the OS in System mode, and the saved theme is applied before the app's JavaScript runs (no flash). The collapsed sidebar is remembered. Reduced motion turns animation off. The app runs under the production CSP. |
+| Spec                              | Checks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tests/e2e/screens.spec.ts`       | Each route at each width in both themes: the theme class is right, the navigation matches the breakpoint (bottom nav < 640 px, rail 640–1023 px, sidebar ≥ 1024 px), there is no horizontal overflow, page content ends above the phone tab bar. Also the setup and sign-in screens, the overlays and menus.                                                                                                                                                                                                                                                                                                                             |
+| `tests/e2e/accessibility.spec.ts` | axe-core with the `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and `wcag22aa` tags on every route, on the setup and sign-in screens (empty and with field errors) and on the command palette, search, navigation sheet and collapsed sidebar, in both themes. Finite transitions settle before each scan. A serious or critical violation fails the test; every finding goes in the report.                                                                                                                                                                                                                                                |
+| `tests/e2e/shell.spec.ts`         | Skip link, the focus ring and focus moving to `<main>`. The command palette (Ctrl/⌘ K, arrow keys, Enter, empty state, Escape) and search (`/`, Escape). The theme persists across reloads and follows the OS in System mode, and the saved theme is applied before the app's JavaScript runs (no flash). The collapsed sidebar is remembered. Reduced motion turns animation off. The app runs under the production CSP. Auth: sign-in returns to the page that was asked for and leaves nothing in web storage; sign-out sends the CSRF token and shows the sign-in screen; an expired session shows the sign-in screen with a notice. |

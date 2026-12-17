@@ -195,6 +195,10 @@ const PAIRS: [string, string, number][] = [
   ["--sidebar-foreground", "--sidebar", 4.5],
   ["--sidebar-accent-foreground", "--sidebar-accent", 4.5],
   ["--primary-foreground", "--primary", 4.5],
+  ["--primary-foreground", "--primary-hover", 4.5],
+  ["--primary-foreground", "--primary-active", 4.5],
+  ["--destructive-foreground", "--destructive-hover", 4.5],
+  ["--destructive-foreground", "--destructive-active", 4.5],
   ["--primary", "--background", 4.5],
   ["--primary", "--surface", 4.5],
   ...["destructive", "success", "warning", "info", "ai"].flatMap(

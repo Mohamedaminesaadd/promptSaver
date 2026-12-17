@@ -3,8 +3,9 @@ import type { Middleware } from "openapi-fetch";
 /**
  * CSRF protection for cookie-authenticated requests (API_DESIGN.md §1).
  *
- * The token is kept in memory only (never in localStorage). Authentication (Phase 3)
- * will call setCsrfToken() after login or GET /auth/csrf.
+ * The token is kept in memory only (never in localStorage): features/auth sets it after
+ * login or setup and from GET /auth/csrf when a session is restored, and clears it on
+ * logout or session expiry.
  */
 
 export const CSRF_HEADER = "X-CSRF-Token";

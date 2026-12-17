@@ -1,0 +1,28 @@
+{
+  "bom": false,
+  "newline": "\n",
+  "has_frontmatter": true,
+  "frontmatter_valid": false,
+  "frontmatter": {},
+  "file_id": null,
+  "title": "invalid-frontmatter",
+  "type": "note",
+  "favorite": false,
+  "created": null,
+  "updated": null,
+  "aliases": [],
+  "tags": [],
+  "headings": [
+    {
+      "level": 1,
+      "text": "Heading title",
+      "anchor": "heading-title",
+      "line": 5
+    }
+  ],
+  "block_ids": [],
+  "links": [],
+  "tasks": [],
+  "word_count": 6,
+  "excerpt": "The body still parses."
+}

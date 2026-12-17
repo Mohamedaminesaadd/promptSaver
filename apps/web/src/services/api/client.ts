@@ -59,3 +59,13 @@ export async function unwrap<T, E>(call: Promise<ApiResult<T, E>>): Promise<T> {
   }
   return result.data;
 }
+
+/** Await a call answered with 204 No Content; throws an ApiError on failure. */
+export async function expectNoContent(
+  call: Promise<{ error?: unknown; response: Response }>,
+): Promise<void> {
+  const result = await call.catch(rethrowAsNetworkError);
+  if (result.error !== undefined || !result.response.ok) {
+    throw ApiError.fromResponse(result.response, result.error);
+  }
+}

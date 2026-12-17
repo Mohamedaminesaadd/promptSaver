@@ -44,14 +44,16 @@ export default defineConfig([
   },
   {
     // One configured `cn`: the bare package misreads custom utilities such as `text-label`.
+    // One configured `z`: bare zod probes eval, which the production CSP reports.
     files: ["src/**/*.{ts,tsx}"],
-    ignores: ["src/lib/utils.ts"],
+    ignores: ["src/lib/utils.ts", "src/lib/zod.ts"],
     rules: {
       "no-restricted-imports": [
         "error",
         {
           paths: [
             { name: "cn", message: "Import cn from '@/lib/utils' (it knows the theme scales)." },
+            { name: "zod", message: "Import z from '@/lib/zod' (configured for the CSP)." },
           ],
         },
       ],

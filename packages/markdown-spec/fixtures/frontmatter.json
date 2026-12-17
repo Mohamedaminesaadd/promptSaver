@@ -1,0 +1,74 @@
+{
+  "bom": false,
+  "newline": "\n",
+  "has_frontmatter": true,
+  "frontmatter_valid": true,
+  "frontmatter": {
+    "id": "01a27ee6-5cb8-703e-8f31-8e600ddc9aa3",
+    "title": "Decorators: a primer",
+    "aliases": [
+      "Decorator",
+      "Wrappers"
+    ],
+    "tags": [
+      "python",
+      "#learning/advanced"
+    ],
+    "type": "prompt",
+    "favorite": true,
+    "created": "2026-12-01T09:30:00Z",
+    "updated": "2026-12-02",
+    "related": "[[Closures]]",
+    "custom": "keep me"
+  },
+  "file_id": "01a27ee6-5cb8-703e-8f31-8e600ddc9aa3",
+  "title": "Decorators: a primer",
+  "type": "prompt",
+  "favorite": true,
+  "created": "2026-12-01T09:30:00+00:00",
+  "updated": "2026-12-02T00:00:00+00:00",
+  "aliases": [
+    "Decorator",
+    "Wrappers"
+  ],
+  "tags": [
+    {
+      "name": "python",
+      "display": "python",
+      "source": "frontmatter"
+    },
+    {
+      "name": "learning/advanced",
+      "display": "learning/advanced",
+      "source": "frontmatter"
+    },
+    {
+      "name": "inline",
+      "display": "inline",
+      "source": "inline"
+    }
+  ],
+  "headings": [
+    {
+      "level": 1,
+      "text": "Ignored H1 because the frontmatter has a title",
+      "anchor": "ignored-h1-because-the-frontmatter-has-a-title",
+      "line": 16
+    }
+  ],
+  "block_ids": [],
+  "links": [
+    {
+      "kind": "property",
+      "target": "Closures",
+      "fragment": null,
+      "display": null,
+      "line": 1,
+      "to_note": true,
+      "exact_path": false
+    }
+  ],
+  "tasks": [],
+  "word_count": 14,
+  "excerpt": "Body text with one #inline tag."
+}

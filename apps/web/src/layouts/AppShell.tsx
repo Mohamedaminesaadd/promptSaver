@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Outlet, ScrollRestoration, useLocation } from "react-router";
 
 import { useCoreCommands } from "@/app/commands";
-import { useRouteCrumbs } from "@/app/route-handle";
+import { useRouteCrumbs, useRouteOptions } from "@/app/route-handle";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { NavigationSheet } from "@/components/layout/NavigationSheet";
 import { Rail } from "@/components/layout/Rail";
@@ -12,6 +12,7 @@ import { TopBarActionsContext } from "@/components/layout/top-bar-actions-contex
 import { Toaster } from "@/components/ui/sonner";
 import { CommandPalette } from "@/features/command-palette";
 import { SearchDialog } from "@/features/search";
+import { useNewNoteShortcut } from "@/features/vault";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useHotkey } from "@/hooks/useHotkey";
 import { useVirtualKeyboardOpen } from "@/hooks/useVirtualKeyboardOpen";
@@ -28,9 +29,11 @@ export function AppShell() {
   const openOverlay = useOverlayStore((state) => state.open);
   const keyboardOpen = useVirtualKeyboardOpen();
   const crumbs = useRouteCrumbs();
+  const { layout, ownTitle } = useRouteOptions();
 
   useCoreCommands();
-  useDocumentTitle(crumbs.at(-1)?.label);
+  useNewNoteShortcut();
+  useDocumentTitle(crumbs.at(-1)?.label, !ownTitle);
   useHotkey(SHORTCUTS.commandPalette, () => {
     toggleOverlay("command-palette");
   });
@@ -60,9 +63,18 @@ export function AppShell() {
             tabIndex={-1}
             className="flex-1 pb-[calc(var(--layout-bottomnav-height)+env(safe-area-inset-bottom))] outline-none sm:pb-0"
           >
-            <div className="mx-auto w-full max-w-(--layout-content-max) px-(--space-page-x) py-(--space-page-y)">
-              <Outlet />
-            </div>
+            {layout === "workspace" ? (
+              // Full-bleed panes that fill the viewport below the TopBar (and above the
+              // BottomNav on phones); the panes scroll on their own. The 1px terms are the
+              // TopBar's bottom border and the BottomNav's top border.
+              <div className="h-[calc(100dvh-var(--layout-topbar-height)-1px-env(safe-area-inset-top)-var(--layout-bottomnav-height)-1px-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-var(--layout-topbar-height)-1px-env(safe-area-inset-top))]">
+                <Outlet />
+              </div>
+            ) : (
+              <div className="mx-auto w-full max-w-(--layout-content-max) px-(--space-page-x) py-(--space-page-y)">
+                <Outlet />
+              </div>
+            )}
           </main>
         </TopBarActionsContext>
       </div>

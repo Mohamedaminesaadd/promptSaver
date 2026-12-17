@@ -26,7 +26,8 @@ COMPOSE     := docker compose --project-directory $(ROOT)
 COMPOSE_DEV := $(COMPOSE) -f $(ROOT)/docker-compose.yml -f $(ROOT)/docker-compose.dev.yml
 
 .PHONY: help setup env install install-api install-web lock-api \
-        db-up db-down migrate migration dev dev-api dev-web \
+        db-up db-down migrate migration dev dev-api dev-web worker \
+        reindex backup restore \
         test test-api test-web e2e lint lint-api lint-web format \
         typecheck typecheck-api typecheck-web gen-api gen-api-check check build \
         up down logs ps clean env-check deps-check
@@ -76,15 +77,17 @@ migration: deps-check ## Create a migration: make migration m="add notes table"
 
 # --- Development -------------------------------------------------------------------------
 
-dev: env-check deps-check db-up migrate ## Run PostgreSQL + FastAPI (reload) + Vite together
+dev: env-check deps-check db-up migrate ## Run PostgreSQL + FastAPI (reload) + worker + Vite together
 	@echo ""
-	@echo "  Web  http://localhost:$(WEB_DEV_PORT)"
-	@echo "  API  http://127.0.0.1:$(API_PORT)/api/v1/health  (docs: /api/v1/docs)"
-	@echo "  Ctrl-C stops both servers; PostgreSQL keeps running (make db-down)."
+	@echo "  Web     http://localhost:$(WEB_DEV_PORT)"
+	@echo "  API     http://127.0.0.1:$(API_PORT)/api/v1/health  (docs: /api/v1/docs)"
+	@echo "  Worker  jobs, scheduler and vault watcher (restart make dev after backend changes)"
+	@echo "  Ctrl-C stops everything; PostgreSQL keeps running (make db-down)."
 	@echo ""
 	@trap 'kill $$(jobs -p) 2>/dev/null || true' EXIT; \
 	( cd "$(API_DIR)" && exec "$(BIN)/uvicorn" app.main:create_app --factory --reload \
 	    --reload-dir app --host 127.0.0.1 --port $(API_PORT) ) & \
+	( cd "$(API_DIR)" && exec "$(BIN)/python" -m app.worker ) & \
 	( cd "$(WEB_DIR)" && exec "$(ROOT)/node_modules/.bin/vite" ) & \
 	wait -n
 
@@ -94,6 +97,21 @@ dev-api: env-check deps-check ## Run only FastAPI with reload (expects PostgreSQ
 
 dev-web: deps-check ## Run only the Vite dev server (proxies /api to API_PORT)
 	cd "$(WEB_DIR)" && exec "$(ROOT)/node_modules/.bin/vite"
+
+worker: env-check deps-check db-up ## Run only the worker (jobs, scheduler, vault watcher)
+	cd "$(API_DIR)" && exec "$(BIN)/python" -m app.worker
+
+# --- Maintenance ---------------------------------------------------------------------------
+
+reindex: env-check deps-check db-up ## Rebuild the index of every vault from the Markdown files
+	cd "$(API_DIR)" && "$(BIN)/python" -m app.cli reindex
+
+backup: env-check db-up ## Back up the database and the vault into backups/ (tar.gz)
+	"$(ROOT)/infrastructure/scripts/backup.sh"
+
+restore: env-check db-up ## Restore a backup: make restore file=backups/promptos-backup-<stamp>.tar.gz
+	@[ -n "$(file)" ] || { echo 'Usage: make restore file=backups/promptos-backup-<stamp>.tar.gz' >&2; exit 2; }
+	"$(ROOT)/infrastructure/scripts/restore.sh" "$(file)"
 
 # --- Quality gates -----------------------------------------------------------------------
 
@@ -142,6 +160,8 @@ build: deps-check ## Production build of the web app (apps/web/dist)
 # --- Docker stack ------------------------------------------------------------------------
 
 up: env-check ## Build and start the full stack in Docker (http://localhost:WEB_PORT)
+	@# Created by you, not by Docker (which would create it owned by root).
+	@mkdir -p "$(ROOT)/backups" "$(ROOT)/vault-data"
 	$(COMPOSE) up --build -d --wait db api worker web
 	@echo "PromptOS is running on http://localhost:$(WEB_PORT)"
 

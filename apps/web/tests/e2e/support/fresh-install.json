@@ -1,0 +1,224 @@
+{
+  "_comment": "Real API answers captured from a fresh setup with starter content (owner@example.test, vault 'My Vault'). Regenerate them if the response schemas change.",
+  "me": {
+    "user": {
+      "id": "01a27f02-3c9c-7342-a082-d2872a9fa12e",
+      "email": "owner@example.test",
+      "display_name": "Owner",
+      "is_admin": true,
+      "timezone": "UTC",
+      "created_at": "2026-12-16T13:19:42.745320Z",
+      "last_login_at": "2026-12-16T13:19:43.027873Z"
+    },
+    "vault": {
+      "id": "01a27f02-3caa-73d2-b4d8-371ac9a9b6b2",
+      "name": "My Vault",
+      "role": "owner"
+    },
+    "auth": "session",
+    "scopes": ["ai", "automation", "vault:read", "vault:write"],
+    "preferences": {
+      "theme": "system"
+    }
+  },
+  "vault": {
+    "id": "01a27f02-3caa-73d2-b4d8-371ac9a9b6b2",
+    "name": "My Vault",
+    "role": "owner",
+    "created_at": "2026-12-16T13:19:42.745320Z",
+    "counts": {
+      "notes": 6,
+      "notes_by_type": {
+        "template": 6
+      },
+      "folders": 13,
+      "attachments": 0,
+      "trash": 0,
+      "open_conflicts": 0
+    },
+    "storage": {
+      "notes_bytes": 1793,
+      "attachments_bytes": 0
+    },
+    "index": {
+      "last_indexed_at": "2026-12-16T13:19:42.796638Z",
+      "last_change_seq": 19,
+      "reindex": "idle"
+    },
+    "settings": {
+      "update_links": true,
+      "ai_excluded_paths": [],
+      "attachment_folder": "Attachments",
+      "trash_retention_days": 30
+    }
+  },
+  "tree": {
+    "path": "",
+    "name": "",
+    "folders": [
+      {
+        "path": "AI",
+        "name": "AI",
+        "folders": [],
+        "notes": [],
+        "truncated": false
+      },
+      {
+        "path": "Attachments",
+        "name": "Attachments",
+        "folders": [],
+        "notes": [],
+        "truncated": false
+      },
+      {
+        "path": "Collections",
+        "name": "Collections",
+        "folders": [],
+        "notes": [],
+        "truncated": false
+      },
+      {
+        "path": "Cybersecurity",
+        "name": "Cybersecurity",
+        "folders": [],
+        "notes": [],
+        "truncated": false
+      },
+      {
+        "path": "DevOps",
+        "name": "DevOps",
+        "folders": [],
+        "notes": [],
+        "truncated": false
+      },
+      {
+        "path": "General",
+        "name": "General",
+        "folders": [],
+        "notes": [],
+        "truncated": false
+      },
+      {
+        "path": "Programming",
+        "name": "Programming",
+        "folders": [],
+        "notes": [],
+        "truncated": true
+      },
+      {
+        "path": "Projects",
+        "name": "Projects",
+        "folders": [],
+        "notes": [],
+        "truncated": false
+      },
+      {
+        "path": "Prompts",
+        "name": "Prompts",
+        "folders": [],
+        "notes": [],
+        "truncated": false
+      },
+      {
+        "path": "Templates",
+        "name": "Templates",
+        "folders": [],
+        "notes": [
+          {
+            "id": "01a27f02-3d92-7282-931e-90df8813fdf1",
+            "path": "Templates/Learning note.md",
+            "title": "Learning note",
+            "type": "template",
+            "tags": ["learning"],
+            "aliases": [],
+            "favorite": false,
+            "revision": "5846ce394685e8415000b0c35aca9d35d264461c9341f2f89edcc19f5727b565",
+            "version": 1,
+            "word_count": 11,
+            "excerpt": null,
+            "created_at": "2026-12-16T13:19:42.796638Z",
+            "updated_at": "2026-12-16T13:19:42Z"
+          },
+          {
+            "id": "01a27f02-3d37-73b4-8343-d1521e94f3c9",
+            "path": "Templates/Meeting notes.md",
+            "title": "Meeting notes",
+            "type": "template",
+            "tags": ["meeting"],
+            "aliases": [],
+            "favorite": false,
+            "revision": "2658a31c56eaa939296e913b7d2d3831eacc97835cfaad1d739df77e5d314a07",
+            "version": 1,
+            "word_count": 10,
+            "excerpt": "Date: {{date}} {{time}} [ ]",
+            "created_at": "2026-12-16T13:19:42.796638Z",
+            "updated_at": "2026-12-16T13:19:42Z"
+          },
+          {
+            "id": "01a27f02-3d4d-711e-965c-f98b5fc36565",
+            "path": "Templates/Programming note.md",
+            "title": "Programming note",
+            "type": "template",
+            "tags": ["programming"],
+            "aliases": [],
+            "favorite": false,
+            "revision": "1539184c9e75a0e19b9c48dc7fc9fb525bbbcfd6f1629b785d6f8bd526261d2e",
+            "version": 1,
+            "word_count": 14,
+            "excerpt": "Explain the idea in one paragraph.",
+            "created_at": "2026-12-16T13:19:42.796638Z",
+            "updated_at": "2026-12-16T13:19:42Z"
+          },
+          {
+            "id": "01a27f02-3d63-7200-9135-de0e7a539a5b",
+            "path": "Templates/Project documentation.md",
+            "title": "Project documentation",
+            "type": "template",
+            "tags": ["project"],
+            "aliases": [],
+            "favorite": false,
+            "revision": "8eff4b4558cc8d6f6200aab24a578ad4deb4f0514065af31edf0c10b90afa7ff",
+            "version": 1,
+            "word_count": 17,
+            "excerpt": "In scope: Out of scope: [ ]",
+            "created_at": "2026-12-16T13:19:42.796638Z",
+            "updated_at": "2026-12-16T13:19:42Z"
+          },
+          {
+            "id": "01a27f02-3d78-7191-81b1-242b9cbbfc5e",
+            "path": "Templates/Prompt template.md",
+            "title": "Prompt template",
+            "type": "template",
+            "tags": ["prompt"],
+            "aliases": [],
+            "favorite": false,
+            "revision": "97328ce4a7256bd52dff0357685305d2b5936495379c5bdc4b2e8dfc4a3fc5f1",
+            "version": 1,
+            "word_count": 28,
+            "excerpt": "What this prompt is for and when to use it. topic: task:",
+            "created_at": "2026-12-16T13:19:42.796638Z",
+            "updated_at": "2026-12-16T13:19:42Z"
+          },
+          {
+            "id": "01a27f02-3d0d-7258-80a1-2b3674dbbbc1",
+            "path": "Templates/Technical documentation.md",
+            "title": "Technical documentation",
+            "type": "template",
+            "tags": ["documentation"],
+            "aliases": [],
+            "favorite": false,
+            "revision": "b4167d2d3e864dda7192efb3918feac886c4acbaa01d97182ea618334ec66ed6",
+            "version": 1,
+            "word_count": 19,
+            "excerpt": "What this is and who it is for.",
+            "created_at": "2026-12-16T13:19:42.796638Z",
+            "updated_at": "2026-12-16T13:19:42Z"
+          }
+        ],
+        "truncated": false
+      }
+    ],
+    "notes": [],
+    "truncated": false
+  }
+}

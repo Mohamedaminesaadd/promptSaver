@@ -20,8 +20,26 @@ PromptOS is a self-hosted, Apple-inspired personal knowledge and AI workspace. I
   - themed shadcn primitives plus the app components,
   - responsive shell (bottom tab bar, rail, sidebar) with 8 destinations, a 404 page, the command palette and the search UI,
   - 212 Vitest tests, 230 Playwright tests at 390, 768, 1280 and 1600 px in both themes, and axe with 0 violations.
-  There are still no product tables or features: pages show designed empty states that name the phase that delivers them.
-- **Next: Phase 3, Vault core and auth** (Prompt 3). See [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
+- **Phase 3 (vault core and auth): completed, 2026-12-16.** Every acceptance criterion is verified:
+  - setup, login and logout, sessions, personal access tokens, CSRF with an Origin check, and login rate limiting;
+  - migration `434d5a0954a6` (22 tables);
+  - `VaultPath` and `VaultStorage` (the only file access, enforced by `tests/unit/test_architecture.py`) and the Markdown parser;
+  - the `VaultService` write pipeline with revisions, 409 conflicts kept in `sync_conflicts`, trash, attachments and link rewriting;
+  - full-text search;
+  - a PostgreSQL job queue, scheduler, startup reconciliation, watcher and rescan in the worker (external edits indexed in under 2 s);
+  - reindex equivalence; `backup.sh` and `restore.sh` verified by a round trip;
+  - web setup and login screens, the auth guard, session-expiry handling and the Vault status page.
+
+  Details are in the roadmap's Phase 3 "Delivered" section.
+- **Phase 4 (editor and prompt management): completed, 2026-12-17.** Every acceptance criterion is verified:
+  - migration `7c1e5a2f9d30` (`prompt_executions`, `activity_events`); prompt parsing in `app/markdown/prompts.py` with shared fixtures; prompts, settings, recent, tags, backlinks, related and opened endpoints (51 paths);
+  - vault workspace: explorer (tree, drag and drop, menus, favorites, recent, collections, tags, filter), CodeMirror editor (toolbar, shortcuts, edit/split/preview, status bar), inspector (metadata PATCH, backlinks, related), responsive at desktop, tablet and phone widths;
+  - autosave with `base_revision`, local drafts and a conflict dialog that never replaces a version silently; attachments by picker, paste and drop;
+  - sanitized preview with the backend's syntax; prompt library and workbench (variables, live preview, copy with usage in PostgreSQL, history, named versions; execution shows the Phase 9 message);
+  - pytest 314, Vitest 390, Playwright 338 (axe: 160 scans, 0 violations) and a real-stack run checked on disk.
+
+  Details and known limitations are in the roadmap's Phase 4 "Delivered" section. The Docker images were not rebuilt (disk space).
+- **Next: Phase 5, Knowledge features** (Prompt 5). See [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
 - Update this section at the end of every phase.
 
 ## Read before working
@@ -70,8 +88,13 @@ vault-data/*.md  (bind mount; editable by Obsidian too)
 
 - **Web:** React, TypeScript, Vite, Tailwind, shadcn/ui, lucide-react, React Router, TanStack Query, Zustand, openapi-typescript and openapi-fetch.
   - Added in Phase 2: cmdk, sonner, `@fontsource-variable/inter` and `@fontsource-variable/jetbrains-mono`.
-  - Dev only: `@playwright/test` and `@axe-core/playwright`. Playwright uses the system Google Chrome (`channel: "chrome"`), and no browser is downloaded.
+  - Added in Phase 3: zod (import it from `@/lib/zod` only; ESLint enforces it).
+  - Added in Phase 4: CodeMirror 6 (`@codemirror/*`, `@lezer/highlight`), markdown-it with `markdown-it-footnote`, DOMPurify, highlight.js (loaded per language on demand) and react-resizable-panels.
+  - Dev only: `@playwright/test`, `@axe-core/playwright` and, from Phase 4, `msw`. Playwright uses the system Google Chrome (`channel: "chrome"`), and no browser is downloaded.
 - **API:** FastAPI, Pydantic and pydantic-settings, SQLAlchemy and asyncpg, Alembic, structlog.
+  - Added in Phase 3: argon2-cffi, ruamel.yaml, markdown-it-py with mdit-py-plugins, watchdog and python-multipart.
+  - UUIDv7 (`app/core/ids.py`) and magic-byte checks (`app/vault/filetypes.py`) are in-house, not dependencies.
+  - The API image includes `postgresql-client-16` (from the PGDG repository) for backups.
 
 Everything else below is added in the phase that needs it, and not before. Exact versions are in `apps/web/package.json`, `package-lock.json`, `apps/api/pyproject.toml` and `apps/api/requirements.lock`.
 
@@ -93,7 +116,8 @@ Run `make help` for the full list. See README.md for setup and troubleshooting.
 ```bash
 make setup          # first run: .env (generated secrets, free ports) + install + migrate
 make env            # create .env only (never overwrites)
-make dev            # db in Docker + migrate + uvicorn --reload + vite
+make dev            # db in Docker + migrate + uvicorn --reload + worker + vite
+make worker         # worker only (jobs, scheduler, vault watcher)
 make test           # pytest (real PostgreSQL, PROMPTOS_REQUIRE_DB=1) + vitest
 make lint           # ruff check/format --check + eslint + prettier --check
 make typecheck      # mypy (strict) + tsc -b
@@ -104,14 +128,17 @@ make gen-api-check  # fail on OpenAPI drift
 make check          # lint + typecheck + test + gen-api-check
 make e2e            # Playwright: screenshots + axe + keyboard flows at 390/768/1280/1600 px → apps/web/test-artifacts
 make up / make down # full Docker stack (= docker compose up --build), http://localhost:${WEB_PORT}
+make reindex        # rebuild every index from the Markdown files (python -m app.cli reindex)
+make backup         # pg_dump + vault → backups/promptos-backup-<UTC>.tar.gz (infrastructure/scripts/backup.sh)
+make restore file=… # validate, confirm, restore database and vault (old vault moved aside)
 ```
 
-Planned: backup/restore (Phase 12). Ports (`API_PORT`, `WEB_DEV_PORT`, `POSTGRES_PORT`, `WEB_PORT`) come from `.env`. Never assume 8000, 5173 or 5432.
+Ports (`API_PORT`, `WEB_DEV_PORT`, `POSTGRES_PORT`, `WEB_PORT`) come from `.env`. Never assume 8000, 5173 or 5432.
 
 ## Conventions
 
 - **Python:** full type hints (mypy strict on `app/`). Ruff handles lint and format. Async everywhere for I/O. Pydantic schemas in `schemas/`, ORM models in `models/`, never mixed. Raise domain exceptions, which become problem+json in `api/errors.py`.
-- **TypeScript:** strict mode, no `any`. Validate API types against the generated `api.gen.ts` (aliases in `types/api.ts`). Use the generated client in `services/api` (`apiClient`, `unwrap`, `ApiError`). Use zod for forms. Name components and files in PascalCase, hooks `useX`. The exception is shadcn primitives in `components/ui`, which keep the CLI's kebab-case filenames (`button.tsx`) so `npx shadcn add` can update them.
+- **TypeScript:** strict mode, no `any`. Validate API types against the generated `api.gen.ts` (aliases in `types/api.ts`). Use the generated client in `services/api` (`apiClient`, `unwrap`, `expectNoContent`, `ApiError`). Use zod for forms, imported from `@/lib/zod`, which is configured `jitless` because the production CSP forbids eval. Name components and files in PascalCase, hooks `useX`. The exception is shadcn primitives in `components/ui`, which keep the CLI's kebab-case filenames (`button.tsx`) so `npx shadcn add` can update them.
 - **API:** snake_case JSON, ids in URLs and paths in query or body, cursor pagination, RFC 9457 errors (`type` = `urn:promptos:problem:<code>`; raise `AppError` subclasses), SSE for streams. Route function names become OpenAPI operationIds, so keep them unique (`get_health`). After any schema change, run `make gen-api`.
 - **IDs:** UUIDv7 everywhere, including the frontmatter `id`.
 - **Styling:**
@@ -125,6 +152,10 @@ Planned: backup/restore (Phase 12). Ports (`API_PORT`, `WEB_DEV_PORT`, `POSTGRES
   - Navigation destinations are defined once in `app/navigation.ts`.
   - Commands are registered through `features/command-palette`, and search plugs in a `SearchProvider` (`features/search`).
   - UI state goes in small Zustand stores under `stores/`, never in one global store.
+  - Auth lives in `features/auth`. `RequireAuth` wraps the shell, and components read the account with `useSession()`. The session is only in the HttpOnly cookie and the CSRF token only in memory; never put either in web storage.
+  - Any 401 `session_expired` or `not_authenticated` answer is handled once, by the query client (`handleSignedOutError`).
+  - Build paths to notes and prompts with `lib/routes.ts` (`notePath`, `promptPath`, `openLinkPath`). A route's `handle.layout: "workspace"` makes the page full height below the TopBar; `handle.ownTitle` lets the page set `document.title`.
+  - The editor lives in `features/editor` (one open note = `useNoteSession`, saving = `useAutosave`); the explorer, inspector and workspace layout in `features/vault`; prompts in `features/prompts`. Rendered Markdown always goes through `MarkdownView` (sanitized by `lib/markdown/sanitize.ts`); never set `innerHTML` from note content outside `lib/markdown`.
 - **E2E:**
   - Specs are in `apps/web/tests/e2e`.
   - Screenshots and the axe report go to `apps/web/test-artifacts`, which is git-ignored apart from its README.
@@ -135,7 +166,9 @@ Planned: backup/restore (Phase 12). Ports (`API_PORT`, `WEB_DEV_PORT`, `POSTGRES
 
 - Every service gets unit tests. Every endpoint gets integration tests (httpx `AsyncClient` against a real PostgreSQL in Docker). Every vault operation is verified **on disk**.
 - Security-relevant code needs negative tests: path traversal, authorization (viewer, other vault), CSRF, upload validation, SSRF, XSS sanitizer corpus.
-- Frontend: Vitest + Testing Library + MSW. Use fake-indexeddb for sync code. Playwright (`make e2e`) for end-to-end, responsive (390, 768, 1280, 1600 px), theme, accessibility (axe, no serious violations) and offline scenarios.
+- Frontend: Vitest + Testing Library, with fetch mocked through `mockFetch` and auth seeded through `renderRoute(path, { auth })` (both in `src/test/utils.tsx`). Use fake-indexeddb for sync code.
+  - Vault features test against the in-memory vault model (`src/test/vault-model.ts`: revisions, 409 conflicts, merge patches), served by MSW through `installFakeVaultServer()` and `createFakeVault()` (`src/test/fake-vault.ts`; one server per file, unhandled requests fail). Playwright serves the same model to every tab (`tests/e2e/support/vault-backend.ts`, fixture `vault`). Add endpoints to the model, not to individual tests.
+  - In jsdom the resizable panel separators catch pointer events (every box is empty), so click-driven tests use the phone layout (`mockMatchMedia({})`) or `fireEvent`. Playwright (`make e2e`) for end-to-end, responsive (390, 768, 1280, 1600 px), theme, accessibility (axe, no serious violations) and offline scenarios.
 - A feature isn't done until it works against the real backend, shows loading, empty and error states, and works at mobile and desktop widths in both themes.
 
 ## Definition of done (per phase)

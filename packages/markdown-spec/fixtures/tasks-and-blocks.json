@@ -1,0 +1,61 @@
+{
+  "bom": false,
+  "newline": "\n",
+  "has_frontmatter": false,
+  "frontmatter_valid": true,
+  "frontmatter": {},
+  "file_id": null,
+  "title": "tasks-and-blocks",
+  "type": "note",
+  "favorite": false,
+  "created": null,
+  "updated": null,
+  "aliases": [],
+  "tags": [],
+  "headings": [
+    {
+      "level": 1,
+      "text": "Tasks and blocks",
+      "anchor": "tasks-and-blocks",
+      "line": 1
+    },
+    {
+      "level": 2,
+      "text": "Section Two",
+      "anchor": "section-two",
+      "line": 9
+    },
+    {
+      "level": 3,
+      "text": "Deeper heading",
+      "anchor": "deeper-heading",
+      "line": 11
+    }
+  ],
+  "block_ids": [
+    {
+      "id": "para-1",
+      "line": 7
+    }
+  ],
+  "links": [],
+  "tasks": [
+    {
+      "text": "write the parser",
+      "checked": false,
+      "line": 3
+    },
+    {
+      "text": "add fixtures",
+      "checked": true,
+      "line": 4
+    },
+    {
+      "text": "nested task",
+      "checked": false,
+      "line": 5
+    }
+  ],
+  "word_count": 22,
+  "excerpt": "write the parser add fixtures nested task A paragraph with a block id. Last line."
+}

@@ -1,0 +1,119 @@
+{
+  "bom": false,
+  "newline": "\n",
+  "has_frontmatter": false,
+  "frontmatter_valid": true,
+  "frontmatter": {},
+  "file_id": null,
+  "title": "wikilinks",
+  "type": "note",
+  "favorite": false,
+  "created": null,
+  "updated": null,
+  "aliases": [],
+  "tags": [],
+  "headings": [
+    {
+      "level": 1,
+      "text": "Wikilinks",
+      "anchor": "wikilinks",
+      "line": 1
+    }
+  ],
+  "block_ids": [],
+  "links": [
+    {
+      "kind": "wikilink",
+      "target": "Note",
+      "fragment": null,
+      "display": null,
+      "line": 3,
+      "to_note": true,
+      "exact_path": false
+    },
+    {
+      "kind": "wikilink",
+      "target": "Note",
+      "fragment": null,
+      "display": "shown text",
+      "line": 3,
+      "to_note": true,
+      "exact_path": false
+    },
+    {
+      "kind": "wikilink",
+      "target": "Folder/Sub Note",
+      "fragment": null,
+      "display": null,
+      "line": 4,
+      "to_note": true,
+      "exact_path": false
+    },
+    {
+      "kind": "wikilink",
+      "target": "Other.md",
+      "fragment": null,
+      "display": null,
+      "line": 4,
+      "to_note": true,
+      "exact_path": false
+    },
+    {
+      "kind": "wikilink",
+      "target": "Note",
+      "fragment": "Section Two",
+      "display": null,
+      "line": 5,
+      "to_note": true,
+      "exact_path": false
+    },
+    {
+      "kind": "wikilink",
+      "target": "Note",
+      "fragment": "^abc123",
+      "display": null,
+      "line": 5,
+      "to_note": true,
+      "exact_path": false
+    },
+    {
+      "kind": "embed",
+      "target": "Diagram",
+      "fragment": null,
+      "display": null,
+      "line": 6,
+      "to_note": true,
+      "exact_path": false
+    },
+    {
+      "kind": "embed",
+      "target": "image.png",
+      "fragment": null,
+      "display": null,
+      "line": 6,
+      "to_note": false,
+      "exact_path": false
+    },
+    {
+      "kind": "embed",
+      "target": "paper.pdf",
+      "fragment": "page=2",
+      "display": null,
+      "line": 6,
+      "to_note": false,
+      "exact_path": false
+    },
+    {
+      "kind": "wikilink",
+      "target": "Note",
+      "fragment": null,
+      "display": null,
+      "line": 15,
+      "to_note": true,
+      "exact_path": false
+    }
+  ],
+  "tasks": [],
+  "word_count": 46,
+  "excerpt": "Plain Note and shown text. A path Folder/Sub Note and an explicit suffix Other.md. Heading Note and block Note. Embeds: and and . Self heading . [[inline code]] is not a link. Note repeated keeps its…"
+}

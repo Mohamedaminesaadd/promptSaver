@@ -1,11 +1,19 @@
-import { QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 
+import { handleSignedOutError } from "@/features/auth";
 import { ApiError } from "@/services/api";
 
 const MAX_RETRIES = 2;
 
 export function createQueryClient(): QueryClient {
-  return new QueryClient({
+  // Any request answered "signed out" (expired or revoked session) sends the user to the
+  // sign-in page, wherever it was made.
+  const onError = (error: unknown) => {
+    handleSignedOutError(error, queryClient);
+  };
+  const queryClient: QueryClient = new QueryClient({
+    queryCache: new QueryCache({ onError }),
+    mutationCache: new MutationCache({ onError }),
     defaultOptions: {
       queries: {
         staleTime: 10_000,
@@ -19,4 +27,5 @@ export function createQueryClient(): QueryClient {
       },
     },
   });
+  return queryClient;
 }
